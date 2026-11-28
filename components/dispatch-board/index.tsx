@@ -773,9 +773,13 @@ export default function DispatchBoard({
     () => filtered.filter((a) => a.status === "WAITING_LIST").sort(sortByDate),
     [filtered],
   );
-  const normalItems = useMemo(
+  const realItems = useMemo(
     () => filtered.filter((a) => a.status !== "WAITING_LIST"),
     [filtered],
+  );
+  const normalItems = useMemo(
+    () => [...realItems, ...waitingItems].sort(sortByDate),
+    [realItems, waitingItems],
   );
   const groupItems = useMemo(
     () => normalItems.filter((a) => a.tourType === "GROUP_TOUR").sort(sortByDate),
@@ -815,16 +819,16 @@ export default function DispatchBoard({
 
   const stats = useMemo(
     () => ({
-      pending: normalItems.filter((a) => a.status === "PENDING").length,
-      dispatched: normalItems.filter((a) => a.status === "DISPATCHED").length,
-      verifying: normalItems.filter((a) => a.status === "VERIFYING").length,
+      pending: realItems.filter((a) => a.status === "PENDING").length,
+      dispatched: realItems.filter((a) => a.status === "DISPATCHED").length,
+      verifying: realItems.filter((a) => a.status === "VERIFYING").length,
       group: groupItems.length,
       private: privateItems.length,
       other: otherItems.length,
       waiting: waitingItems.length,
-      total: normalItems.length,
+      total: realItems.length,
     }),
-    [normalItems, groupItems, privateItems, otherItems, waitingItems],
+    [realItems, groupItems, privateItems, otherItems, waitingItems],
   );
 
   const renderDateCell: NonNullable<DatePickerProps["cellRender"]> = (
@@ -1581,7 +1585,7 @@ export default function DispatchBoard({
         open={waitingOpen}
         onClose={() => setWaitingOpen(false)}
         items={waitingItems}
-        boardItems={normalItems}
+        boardItems={realItems}
         onAssign={assignWaitingBooking}
         assigningKey={assigningWaitingKey}
         sealed={sealInfo?.sealed}

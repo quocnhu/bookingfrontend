@@ -27,7 +27,7 @@ export default function TransportRequestsPage() {
             key: "guides",
             label: (
               <span>
-                <TeamOutlined /> Freelance guides
+                <TeamOutlined /> Freelance guide confirmations
               </span>
             ),
             children: <AdminGuideConfirmations />,

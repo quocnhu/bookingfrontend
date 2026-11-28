@@ -37,6 +37,7 @@ import {
 } from "@ant-design/icons";
 import { api, getErrorMessage } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
+import { formatDepartureTime } from "@/lib/tour-display";
 import { centerColumns, indexColumn, PAGE_SIZE_OPTIONS, paginationChange } from "@/lib/table";
 import { isUnpaidPayPalBooking } from "@/lib/unpaid";
 import DispatchBoard from "@/components/dispatch-board";
@@ -174,6 +175,7 @@ export default function BookingsPage() {
   const watchedTourType = Form.useWatch("tourType", bookingForm);
   const watchedTotalPax = Form.useWatch("totalPax", bookingForm);
   const selectedBookingTour = tours.find((t) => t.id === watchedTourId);
+  const bookingDepartureTimes = selectedBookingTour?.departureTimes ?? [];
   const bookingMaxPax = maxPaxForTour(
     selectedBookingTour,
     watchedTourType ?? selectedBookingTour?.type,
@@ -1192,7 +1194,10 @@ export default function BookingsPage() {
           endDate: a.endDate,
           vehiclePlate: a.vehicle?.plateNumber ?? "—",
           guideName: a.guide?.name ?? "—",
+          guideType: a.guide?.guideProfile?.type ?? null,
           driverName: a.driver?.name ?? "—",
+          driverType: a.driver?.driverProfile?.type ?? null,
+          driverProviderIsCompany: a.driver?.provider?.isCompany ?? null,
           tourName: a.tourName ?? "—",
           tourType: a.tourType,
           latitude: a.latitude,
@@ -1217,7 +1222,10 @@ export default function BookingsPage() {
             endDate: a.endDate,
             vehiclePlate: a.vehicle?.plateNumber ?? "—",
             guideName: a.guide?.name ?? "—",
+            guideType: a.guide?.guideProfile?.type ?? null,
             driverName: a.driver?.name ?? "—",
+            driverType: a.driver?.driverProfile?.type ?? null,
+            driverProviderIsCompany: a.driver?.provider?.isCompany ?? null,
             tourName: a.tourName ?? b.tourName ?? "—",
             tourType: a.tourType ?? b.tourType,
             latitude: a.latitude ?? b.latitude,
@@ -1311,11 +1319,18 @@ export default function BookingsPage() {
       title: "Guide",
       dataIndex: "guideName",
       key: "guideName",
-      width: 120,
-      render: (v: string) => (
-        <Tag color="green" style={{ margin: 0, fontSize: 11 }}>
-          {v}
-        </Tag>
+      width: 150,
+      render: (v: string, r: any) => (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <Tag color="green" style={{ margin: 0, fontSize: 11, width: "fit-content" }}>
+            {v}
+          </Tag>
+          {v !== "—" ? (
+            <Typography.Text type="secondary" style={{ fontSize: 10, lineHeight: 1.2 }}>
+              {r.guideType === "FREELANCE" ? "Freelance" : r.guideType === "OFFICIAL" ? "Company" : "Type not set"}
+            </Typography.Text>
+          ) : null}
+        </div>
       ),
       filters: Array.from(new Set(assignmentRows.map((r: any) => r.guideName).filter(Boolean))).sort().map((g: any) => ({ text: g, value: g })),
       onFilter: (v: any, r: any) => r.guideName === v,
@@ -1324,12 +1339,23 @@ export default function BookingsPage() {
       title: "Driver",
       dataIndex: "driverName",
       key: "driverName",
-      width: 110,
+      width: 150,
       ellipsis: true,
-      render: (v: string) => (
-        <Tag color="cyan" style={{ margin: 0, fontSize: 11 }}>
-          {v}
-        </Tag>
+      render: (v: string, r: any) => (
+        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <Tag color="cyan" style={{ margin: 0, fontSize: 11, width: "fit-content" }}>
+            {v}
+          </Tag>
+          {v !== "—" ? (
+            <Typography.Text type="secondary" style={{ fontSize: 10, lineHeight: 1.2 }}>
+              {r.driverType === "FREELANCE"
+                ? "Freelance"
+                : r.driverType === "PROVIDER_MANAGED"
+                  ? (r.driverProviderIsCompany ? "Company fleet" : "Provider")
+                  : "Type not set"}
+            </Typography.Text>
+          ) : null}
+        </div>
       ),
       filters: Array.from(new Set(assignmentRows.map((r: any) => r.driverName).filter(Boolean))).sort().map((d: any) => ({ text: d, value: d })),
       onFilter: (v: any, r: any) => r.driverName === v,
@@ -1710,15 +1736,18 @@ extra={
               options={tours.map((t) => ({ value: t.id, label: t.name }))}
               onChange={async (id) => {
                 const t = tours.find((x) => x.id === id);
-                if (t?.type) {
-                  const max = maxPaxForTour(t, t.type);
-                  const current = Number(bookingForm.getFieldValue("totalPax") ?? 1);
-                  bookingForm.setFieldsValue({
-                    tourType: t.type,
-                    ...(current > max ? { totalPax: max } : {}),
-                  });
-                  await fillBookingRef(t.type);
+                if (!t) {
+                  bookingForm.setFieldValue("departureTime", undefined);
+                  return;
                 }
+                const max = maxPaxForTour(t, t.type);
+                const current = Number(bookingForm.getFieldValue("totalPax") ?? 1);
+                bookingForm.setFieldsValue({
+                  tourType: t.type,
+                  departureTime: t.departureTimes?.[0] ?? undefined,
+                  ...(current > max ? { totalPax: max } : {}),
+                });
+                if (t.type) await fillBookingRef(t.type);
               }}
             />
           </Form.Item>
@@ -2036,6 +2065,25 @@ extra={
           >
             <DatePicker style={{ width: "100%" }} />
           </Form.Item>
+          {bookingDepartureTimes.length > 0 && (
+            <Form.Item
+              name="departureTime"
+              label="Departure"
+              required
+              extra="Based on the selected tour"
+              rules={[
+                { required: true, message: "Please choose a departure time" },
+              ]}
+            >
+              <Select
+                placeholder="Choose departure time"
+                options={bookingDepartureTimes.map((time: string) => ({
+                  value: time,
+                  label: formatDepartureTime(time),
+                }))}
+              />
+            </Form.Item>
+          )}
           <Form.Item
             name="totalPax"
             label="Total pax"

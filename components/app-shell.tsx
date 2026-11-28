@@ -45,6 +45,7 @@ import {
 } from "@ant-design/icons";
 import { useApp } from "@/lib/app-context";
 import { BRAND } from "@/lib/site";
+import { roleStatusLabel } from "@/lib/user-labels";
 import NotificationCenter from "@/components/notification-center";
 import MarqueeText from "@/components/MarqueeText";
 
@@ -112,7 +113,7 @@ const roleColors: Record<string, { tag: string; avatar: string }> = {
   TOURIST: { tag: "pink", avatar: "#EC4899" },
 };
 
-const ADMIN_ONLY_KEYS = new Set(["/users", "/notifications", "/audit", "/auth-activities", "/company-profile"]);
+const ADMIN_ONLY_KEYS = new Set(["/users", "/audit", "/auth-activities", "/company-profile"]);
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { user, company, loading, theme, toggleTheme, logout } = useApp();
@@ -317,6 +318,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               />
               <NotificationCenter />
               <Dropdown
+                trigger={["click"]}
                 menu={{
                   items: [
                     {
@@ -356,7 +358,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <>
                       <Typography.Text strong>{user.name ?? user.email}</Typography.Text>
                       <Tag color={roleColor.tag} style={{ marginInlineEnd: 0 }}>
-                        {user.role}
+                        {roleStatusLabel(user)}
                       </Tag>
                     </>
                   )}

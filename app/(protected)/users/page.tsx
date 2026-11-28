@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type Key } from "react";
 import {
   Button,
   Card,
@@ -115,6 +115,39 @@ function formatBytes(bytes: number): string {
   if (bytes >= MB) return `${(bytes / MB).toFixed(1)} MB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${bytes} B`;
+}
+
+type CrewType = { label: string; color?: string; raw?: string };
+
+function crewTypeOf(user: User): CrewType | null {
+  if (user.role === "TOUR_GUIDE") {
+    const raw = user.guideProfile?.type ?? undefined;
+    if (raw === "OFFICIAL") return { label: "Company", color: "green", raw };
+    if (raw === "FREELANCE") return { label: "Freelance", color: "purple", raw };
+    return { label: "Not set", raw };
+  }
+  if (user.role === "DRIVER") {
+    const raw = user.driverProfile?.type ?? undefined;
+    if (raw === "COMPANY") return { label: "Company", color: "blue", raw };
+    if (raw === "FREELANCE") return { label: "Freelance", color: "purple", raw };
+    if (user.provider?.isCompany === false) return { label: "Partner driver", color: "orange" };
+    if (user.provider?.isCompany) return { label: "Company fleet", color: "green" };
+    return { label: "Not set", raw };
+  }
+  if (user.role === "TRANSPORT_PROVIDER") {
+    if (!user.provider) return { label: "Not set" };
+    return user.provider.isCompany
+      ? { label: "Company fleet", color: "green" }
+      : { label: "Partner", color: "orange" };
+  }
+  return null;
+}
+
+function crewTypeTag(user: User) {
+  const info = crewTypeOf(user);
+  if (!info) return <Typography.Text type="secondary">—</Typography.Text>;
+  const tag = <Tag color={info.color}>{info.label}</Tag>;
+  return info.raw ? <Tooltip title={`Stored type: ${info.raw}`}>{tag}</Tooltip> : tag;
 }
 
 const ROLE_OPTIONS = [
@@ -551,7 +584,7 @@ export default function UsersPage() {
       onFilter: (v: any, r: User) => (r.email ?? "").toLowerCase().includes(String(v).toLowerCase()),
     },
     {
-      title: "Provider",
+      title: "Login",
       dataIndex: "authProvider",
       key: "authProvider",
       render: (v: string | null) =>
@@ -572,6 +605,21 @@ export default function UsersPage() {
       },
       filters: Array.from(new Set(users.map((u) => u.role).filter(Boolean))).map((t) => ({ text: t!, value: t! })),
       onFilter: (v: any, r: User) => r.role === v,
+    },
+    {
+      title: "Crew type",
+      key: "crewType",
+      width: 130,
+      render: (_: unknown, r: User) => crewTypeTag(r),
+      filters: [
+        { text: "Company", value: "Company" },
+        { text: "Freelance", value: "Freelance" },
+        { text: "Company fleet", value: "Company fleet" },
+        { text: "Partner", value: "Partner" },
+        { text: "Partner driver", value: "Partner driver" },
+        { text: "Not set", value: "Not set" },
+      ],
+      onFilter: (v: Key | boolean, r: User) => (crewTypeOf(r)?.label ?? "—") === v,
     },
     {
       title: "Status",
@@ -1037,7 +1085,7 @@ export default function UsersPage() {
                   size="small"
                   columns={userColumns}
                   dataSource={users}
-                  scroll={{ x: 1000, y: tableHeight }}
+                  scroll={{ x: 1120, y: tableHeight }}
                   pagination={{
                     current: userPage,
                     pageSize: userPageSize,
@@ -1153,8 +1201,8 @@ export default function UsersPage() {
                   <Select
                     allowClear
                     options={[
-                      { value: "OFFICIAL", label: "Company (Official)" },
-                      { value: "FREELANCE", label: "Freelancer" },
+                      { value: "OFFICIAL", label: "Company" },
+                      { value: "FREELANCE", label: "Freelance" },
                     ]}
                   />
                 </Form.Item>
@@ -1169,8 +1217,8 @@ export default function UsersPage() {
                     <Select
                       allowClear
                       options={[
-                        { value: "OFFICIAL", label: "Company (Official)" },
-                        { value: "FREELANCE", label: "Freelancer" },
+                        { value: "COMPANY", label: "Company" },
+                        { value: "FREELANCE", label: "Freelance" },
                       ]}
                     />
                   </Form.Item>
@@ -1279,7 +1327,7 @@ export default function UsersPage() {
                   <>
                     <Typography.Title level={5}>Guide profile</Typography.Title>
                     <Form.Item name={["guideProfile", "type"]} label="Guide type">
-                      <Select options={[{ value: "OFFICIAL", label: "Official" }, { value: "FREELANCE", label: "Freelance" }]} />
+                      <Select options={[{ value: "OFFICIAL", label: "Company" }, { value: "FREELANCE", label: "Freelance" }]} />
                     </Form.Item>
                     <Form.Item name={["guideProfile", "languages"]} label="Languages">
                       <Select mode="tags" tokenSeparators={[","]} placeholder="English, Vietnamese" />
@@ -1468,11 +1516,12 @@ export default function UsersPage() {
               <Descriptions.Item label="Role">
                 {detailUser.role ? <Tag color={colorFor(detailUser.role)}>{detailUser.role}</Tag> : <Tag color="red">None</Tag>}
               </Descriptions.Item>
+              <Descriptions.Item label="Crew type">{crewTypeTag(detailUser)}</Descriptions.Item>
 
               <Descriptions.Item label="Status">
                 {detailUser.isActive ? <Tag color="green">Active</Tag> : <Tag color="red">Disabled</Tag>}
               </Descriptions.Item>
-              <Descriptions.Item label="Provider">
+              <Descriptions.Item label="Login">
                 {detailUser.authProvider === "GOOGLE" ? <Tag color="blue">Google</Tag> : <Tag>Local</Tag>}
               </Descriptions.Item>
               <Descriptions.Item label="Last Login">
@@ -1492,7 +1541,7 @@ export default function UsersPage() {
             <Descriptions bordered size="small" column={2} title="Role Information">
               {detailUser.role === "TOUR_GUIDE" && (
                 <>
-                  <Descriptions.Item label="Guide Type">{detailUser.guideProfile?.type ?? "—"}</Descriptions.Item>
+                  <Descriptions.Item label="Guide Type">{crewTypeTag(detailUser)}</Descriptions.Item>
                   <Descriptions.Item label="Rating">{detailUser.guideProfile?.rating ?? "—"}</Descriptions.Item>
                   <Descriptions.Item label="Languages" span={2}>
                     {detailUser.guideProfile?.languages?.length ? detailUser.guideProfile.languages.join(", ") : "—"}
@@ -1501,7 +1550,7 @@ export default function UsersPage() {
               )}
               {detailUser.role === "DRIVER" && (
                 <>
-                  <Descriptions.Item label="Driver Type">{detailUser.driverProfile?.type ?? "—"}</Descriptions.Item>
+                  <Descriptions.Item label="Driver Type">{crewTypeTag(detailUser)}</Descriptions.Item>
                   <Descriptions.Item label="License Number">{detailUser.driverProfile?.licenseNumber ?? "—"}</Descriptions.Item>
                   <Descriptions.Item label="Rating">{detailUser.driverProfile?.rating ?? "—"}</Descriptions.Item>
                 </>

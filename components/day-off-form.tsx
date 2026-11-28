@@ -36,6 +36,7 @@ import {
   leaveDayCount,
   leaveTimingHint,
 } from "@/lib/leave";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 import dayjs, { Dayjs } from "dayjs";
 import { DatePicker } from "antd";
 
@@ -78,6 +79,7 @@ export default function DayOffForm({
 }) {
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
+  const { autoDispatchCutoffTime } = useDispatchPolicy();
   const [form] = Form.useForm();
   const isEmergency = Form.useWatch("isEmergency", form) === true;
   const [items, setItems] = useState<LeaveItem[]>([]);
@@ -355,7 +357,7 @@ export default function DayOffForm({
           message={
             isEmergency ? "Emergency leave request" : "Day-off requests need 2 days' notice"
           }
-          description={`${leaveTimingHint(isEmergency)} While your request is PENDING or APPROVED, you won't be placed in any assignment on those dates. ${roleLabel || "Others"} are notified of every new request.`}
+          description={`${leaveTimingHint(isEmergency, autoDispatchCutoffTime)} While your request is PENDING or APPROVED, you won't be placed in any assignment on those dates. ${roleLabel || "Others"} are notified of every new request.`}
         />
 
         <Form
@@ -395,7 +397,9 @@ export default function DayOffForm({
             <RangePicker
               style={{ width: "100%" }}
               format={dateFormat}
-              disabledDate={(d: Dayjs) => isLeaveDateDisabled(d, isEmergency)}
+              disabledDate={(d: Dayjs) =>
+                isLeaveDateDisabled(d, isEmergency, dayjs(), autoDispatchCutoffTime)
+              }
             />
           </Form.Item>
           <Form.Item name="reason" label="Reason (optional)">
@@ -412,7 +416,7 @@ export default function DayOffForm({
           style={{ fontSize: 11, display: "block", marginTop: 8 }}
         >
           Note: only PENDING requests can be cancelled by the requester.
-          Emergency requests must be in before the 21:00 day-before dispatch
+          Emergency requests must be in before the {autoDispatchCutoffTime} day-before dispatch
           cutoff in both Manual and Auto mode.
         </Typography.Text>
       </Modal>

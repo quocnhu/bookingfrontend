@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Spin, Flex } from "antd";
-import { TruckOutlined, CalendarOutlined, UserOutlined, DashboardOutlined, TeamOutlined, CarOutlined } from "@ant-design/icons";
+import { CalendarOutlined, UserOutlined, DashboardOutlined, TeamOutlined, CarOutlined, BellOutlined } from "@ant-design/icons";
 import RoleShell from "@/components/role-shell";
 import { useApp, getDefaultRoute } from "@/lib/app-context";
 
@@ -12,6 +12,8 @@ const PROVIDER_MENU = [
   { key: "/transport-provider/requests", icon: <CarOutlined />, label: "Transport Requests" },
   { key: "/transport-provider/my-trips", icon: <CalendarOutlined />, label: "Fleet Trips" },
   { key: "/transport-provider/drivers", icon: <TeamOutlined />, label: "Drivers" },
+  { key: "/transport-provider/day-off", icon: <CalendarOutlined />, label: "Day Off" },
+  { key: "/notifications", icon: <BellOutlined />, label: "Notifications" },
   { key: "/transport-provider/profile", icon: <UserOutlined />, label: "Profile" },
 ];
 

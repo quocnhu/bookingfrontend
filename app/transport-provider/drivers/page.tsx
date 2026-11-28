@@ -19,6 +19,7 @@ import {
 import { message } from "@/lib/antd-message";
 import { DeleteOutlined, PlusOutlined, TeamOutlined } from "@ant-design/icons";
 import { api, getErrorMessage } from "@/lib/api";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 import { useApp } from "@/lib/app-context";
 
 interface DriverRow {
@@ -34,6 +35,7 @@ export default function ProviderDriversPage() {
   const { user } = useApp();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
+  const dispatchPolicy = useDispatchPolicy();
   const [rows, setRows] = useState<DriverRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -132,8 +134,8 @@ export default function ProviderDriversPage() {
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Roster freezes at 21:00 daily"
-        description="Finish assigning drivers before 21:00 — tomorrow's buses are dispatched and sealed at 21:00 HCM."
+        message={`Roster freezes at ${dispatchPolicy.autoDispatchCutoffTime} daily`}
+        description={`Finish assigning drivers before ${dispatchPolicy.autoDispatchCutoffTime} — tomorrow's buses are dispatched and sealed at ${dispatchPolicy.autoDispatchCutoffTime} HCM.`}
       />
 
       <Card size="small">

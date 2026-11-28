@@ -31,7 +31,6 @@ api.interceptors.response.use(
     const original = error.config;
     const isAuthCall =
       original.url?.includes('/auth/login') ||
-      original.url?.includes('/auth/register') ||
       original.url?.includes('/auth/refresh') ||
       original.url?.includes('/auth/logout');
 
@@ -45,7 +44,6 @@ api.interceptors.response.use(
       const isPublicPath =
         pathname === "/" ||
         pathname === "/login" ||
-        pathname === "/register" ||
         pathname === "/tours" ||
         pathname.startsWith("/tours/") ||
         pathname === "/tour" ||

@@ -52,6 +52,7 @@ type SealInfo = {
   cutoffAt: string;
   openTime: string;
   windowOpen: boolean;
+  recallCutoffTime?: string;
   timezone: string;
 };
 
@@ -532,7 +533,7 @@ export default function AssignmentListDrawer({
     if (!seal) return null;
     if (seal.sealed) {
       return (
-        <Tooltip title={`Both Manual and Auto mode seal the departure date at ${seal.cutoffTime} HCM on the day before. Crew/vehicle changes and recall stay open until the 06:00 cutoff on the departure day.`}>
+        <Tooltip title={`Both Manual and Auto mode seal the departure date at ${seal.cutoffTime} HCM on the day before. Crew/vehicle changes and recall stay open until the ${seal.recallCutoffTime ?? "06:00"} cutoff on the departure day.`}>
           <Tag color="red" icon={<LockOutlined />} style={{ margin: 0 }}>
             Sealed at {seal.cutoffTime}
           </Tag>
@@ -852,7 +853,7 @@ export default function AssignmentListDrawer({
           showIcon
           style={{ marginBottom: 12, borderRadius: 12 }}
           message={`Board sealed at ${seal.cutoffTime}`}
-          description="New bookings go to the waiting list. Place late bookings on a real bus after 05:00; crew and vehicle changes stay open until the 06:00 cutoff."
+          description={`New bookings go to the waiting list. Place late bookings on a real bus after 05:00; crew and vehicle changes stay open until the ${seal?.recallCutoffTime ?? "06:00"} cutoff.`}
         />
       )}
 

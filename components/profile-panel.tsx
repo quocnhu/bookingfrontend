@@ -27,6 +27,7 @@ import {
 } from "@ant-design/icons";
 import { api, getErrorMessage } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
+import { employmentLabel } from "@/lib/user-labels";
 import AvatarEditor from "@/components/avatar-editor";
 
 interface ProfilePanelProps {
@@ -103,10 +104,46 @@ export default function ProfilePanel({
               <MailOutlined style={{ marginRight: 6 }} />
               {user.email}
             </Typography.Text>
-            <Space style={{ marginTop: 10 }}>
+            <Space style={{ marginTop: 10 }} wrap>
               <Tag color={roleTag} style={{ fontWeight: 700, textTransform: "uppercase" }}>
                 {roleLabel}
               </Tag>
+              <Tag color={user.authProvider === "GOOGLE" ? "blue" : "default"}>
+                {user.authProvider === "GOOGLE" ? "Google account" : "Local account"}
+              </Tag>
+              {user.role === "TOUR_GUIDE" && (
+                <Tag
+                  color={
+                    user.guideProfile?.type === "OFFICIAL"
+                      ? "green"
+                      : user.guideProfile?.type === "FREELANCE"
+                        ? "lime"
+                        : "default"
+                  }
+                >
+                  {employmentLabel(user) ?? "Type not set"}
+                </Tag>
+              )}
+              {user.role === "DRIVER" && (
+                <Tag
+                  color={
+                    user.driverProfile?.type === "COMPANY"
+                      ? "blue"
+                      : user.driverProfile?.type === "PROVIDER" || user.provider?.isCompany === false
+                        ? "purple"
+                        : user.driverProfile?.type === "FREELANCE"
+                          ? "cyan"
+                          : "default"
+                  }
+                >
+                  {employmentLabel(user) ?? "Type not set"}
+                </Tag>
+              )}
+              {user.role === "TRANSPORT_PROVIDER" && (
+                <Tag color={user.provider ? (user.provider.isCompany === false ? "purple" : "geekblue") : "default"}>
+                  {employmentLabel(user) ?? "Provider not set"}
+                </Tag>
+              )}
             </Space>
           </Flex>
         </Flex>

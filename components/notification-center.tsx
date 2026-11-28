@@ -10,6 +10,7 @@ import {
   Grid,
   List,
   Popover,
+  Space,
   Tag,
   Typography,
   notification as antdNotification,
@@ -24,6 +25,7 @@ import {
 import dayjs from "dayjs";
 import { api, getErrorMessage } from "@/lib/api";
 import { useSocket } from "@/lib/use-socket";
+import { useApp } from "@/lib/app-context";
 
 const TYPE_COLORS: Record<string, string> = {
   ASSIGNED: "blue",
@@ -43,30 +45,63 @@ function internalUrl(value: unknown): string | null {
   return value;
 }
 
+function notificationsPath(role?: string | null) {
+  switch (role) {
+    case "TOUR_GUIDE":
+      return "/tour-guide/notifications";
+    case "DRIVER":
+      return "/driver/notifications";
+    case "TRANSPORT_PROVIDER":
+      return "/transport-provider/notifications";
+    case "HOTEL":
+      return "/hotel/notifications";
+    default:
+      return "/notifications";
+  }
+}
+
+type NotificationItem = {
+  id: string;
+  read?: boolean;
+  type?: string;
+  title?: string;
+  body?: string;
+  createdAt?: string;
+  data?: Record<string, unknown> | null;
+  sender?: { name?: string | null } | null;
+};
+
 export default function NotificationCenter() {
   const { token } = antdTheme.useToken();
   const screens = Grid.useBreakpoint();
   const isMobile = !screens.md;
   const router = useRouter();
   const { on, connected } = useSocket();
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const { user } = useApp();
+  const allPath = notificationsPath(user?.role);
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [all, unread] = await Promise.all([
-        api.get("/notifications"),
-        api.get("/notifications/unread-count"),
-      ]);
-      setNotifications(all.data);
-      setUnreadCount(unread.data.count);
-    } catch {}
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const [all, unread] = await Promise.all([
+          api.get("/notifications"),
+          api.get("/notifications/unread-count"),
+        ]);
+        if (alive) {
+          setNotifications(all.data);
+          setUnreadCount(unread.data.count);
+        }
+      } catch {}
+    })();
+    return () => { alive = false; };
   }, []);
-
-  useEffect(() => { load(); }, [load]);
 
   const markRead = useCallback(async (id: string) => {
     try {
@@ -82,13 +117,14 @@ export default function NotificationCenter() {
   }, []);
 
   useEffect(() => {
-    const cleanup = on("notification", (notif: any) => {
-      setNotifications((prev) => [notif, ...prev].slice(0, 50));
+    const cleanup = on("notification", (notif: Record<string, unknown> & { id: string }) => {
+      const next = notif as NotificationItem;
+      setNotifications((prev) => [next, ...prev].slice(0, 50));
       setUnreadCount((c) => c + 1);
       antdNotification.open({
-        key: notif.id,
-        message: notif.title,
-        description: notif.body,
+        key: String(notif.id),
+        message: typeof notif.title === "string" ? notif.title : "Notification",
+        description: typeof notif.body === "string" ? notif.body : "",
         placement: "topRight",
         duration: 6,
         btn: (
@@ -114,7 +150,7 @@ export default function NotificationCenter() {
     } catch (e) { message.error(getErrorMessage(e)); }
   };
 
-  const openNotification = (item: any) => {
+  const openNotification = (item: { id: string; read?: boolean; data?: Record<string, unknown> | null }) => {
     if (!item.read) void markRead(item.id);
     const url = internalUrl(item.data?.url);
     if (!url) return;
@@ -136,7 +172,7 @@ export default function NotificationCenter() {
       dataSource={notifications}
       loading={loading}
       locale={{ emptyText: "No notifications" }}
-      renderItem={(item: any) => (
+      renderItem={(item) => (
         <div
           style={{
             cursor: item.read ? "default" : "pointer",
@@ -154,26 +190,26 @@ export default function NotificationCenter() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <Flex align="center" gap={6} wrap style={{ marginBottom: 4 }}>
                 <Tag
-                  color={TYPE_COLORS[item.type] ?? "default"}
+                  color={TYPE_COLORS[item.type ?? ""] ?? "default"}
                   style={{ margin: 0, fontSize: 10 }}
                 >
-                  {item.type?.replaceAll("_", " ")}
+                  {(item.type ?? "").replaceAll("_", " ")}
                 </Tag>
                 <Typography.Text strong style={{ fontSize: 12, flex: 1, minWidth: 0 }}>
-                  {item.title}
+                  {String(item.title ?? "")}
                 </Typography.Text>
               </Flex>
               <Typography.Text
                 type="secondary"
                 style={{ fontSize: 11, wordBreak: "break-word" }}
               >
-                {item.body}
+                {String(item.body ?? "")}
               </Typography.Text>
               <div style={{ marginTop: 4, fontSize: 10, color: token.colorTextTertiary }}>
                 {item.sender?.name && <span>{item.sender.name}</span>}
                 <span>
                   {item.sender?.name ? " · " : ""}
-                  {dayjs(item.createdAt).format("DD MMM · HH:mm")}
+                  {dayjs(item.createdAt as string | undefined).format("DD MMM · HH:mm")}
                 </span>
               </div>
             </div>
@@ -200,6 +236,20 @@ export default function NotificationCenter() {
     />
   );
 
+  const viewAllButton = (
+    <Button
+      size="small"
+      type="link"
+      onClick={() => {
+        setDrawerOpen(false);
+        setPopoverOpen(false);
+        router.push(allPath);
+      }}
+    >
+      View all
+    </Button>
+  );
+
   const popoverContent = (
     <div style={{ width: 380, maxWidth: "calc(100vw - 24px)", maxHeight: 440, overflow: "auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, padding: "0 4px" }}>
@@ -211,6 +261,7 @@ export default function NotificationCenter() {
               Mark all read
             </Button>
           )}
+          {viewAllButton}
         </div>
       </div>
       {list}
@@ -242,11 +293,23 @@ export default function NotificationCenter() {
             </Flex>
           }
           extra={
-            unreadCount > 0 ? (
-              <Button size="small" type="link" onClick={markAllRead} icon={<CheckOutlined />}>
-                Mark all read
+            <Space size={4}>
+              {unreadCount > 0 ? (
+                <Button size="small" type="link" onClick={markAllRead} icon={<CheckOutlined />}>
+                  Mark all read
+                </Button>
+              ) : null}
+              <Button
+                size="small"
+                type="link"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  router.push(allPath);
+                }}
+              >
+                View all
               </Button>
-            ) : null
+            </Space>
           }
           placement="bottom"
           height="75vh"

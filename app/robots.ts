@@ -29,7 +29,7 @@ export default function robots(): MetadataRoute.Robots {
     "/tour-guide",
     "/transport-provider",
     "/login",
-    "/register",
+
   ];
 
   return {

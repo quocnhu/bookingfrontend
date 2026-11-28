@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Spin, Flex } from "antd";
 import RoleShell from "@/components/role-shell";
-import { CarOutlined, UserOutlined, FileTextOutlined, CalendarOutlined, DashboardOutlined } from "@ant-design/icons";
+import { CarOutlined, UserOutlined, FileTextOutlined, CalendarOutlined, DashboardOutlined, BellOutlined } from "@ant-design/icons";
 import { useApp, getDefaultRoute } from "@/lib/app-context";
 
 const GUIDE_MENU = [
@@ -12,6 +12,7 @@ const GUIDE_MENU = [
   { key: "/tour-guide/my-trips", icon: <CarOutlined />, label: "My Trips" },
   { key: "/tour-guide/submit-report", icon: <FileTextOutlined />, label: "Submit Report" },
   { key: "/tour-guide/day-off", icon: <CalendarOutlined />, label: "Day Off" },
+  { key: "/notifications", icon: <BellOutlined />, label: "Notifications" },
   { key: "/tour-guide/profile", icon: <UserOutlined />, label: "Profile" },
 ];
 

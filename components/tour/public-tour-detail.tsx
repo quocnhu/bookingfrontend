@@ -113,6 +113,7 @@ export default function PublicTourDetail({
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteRefreshKey, setQuoteRefreshKey] = useState(0);
   const [createdBookingId, setCreatedBookingId] = useState<string | null>(null);
+  const [guestAccessToken, setGuestAccessToken] = useState<string | null>(null);
   const [paypalEnabled, setPaypalEnabled] = useState<boolean | null>(null);
   const [paypalRate, setPaypalRate] = useState(26000);
   const [paypalCurrency, setPaypalCurrency] = useState("USD");
@@ -231,9 +232,9 @@ export default function PublicTourDetail({
 
   useEffect(() => {
     if (paypalEnabled === false && payChoice === "paynow" && !createdBookingId) {
-      setPayChoice("paylater");
+      setPayChoice(user ? "paylater" : "paynow");
     }
-  }, [paypalEnabled, payChoice, createdBookingId]);
+  }, [paypalEnabled, payChoice, createdBookingId, user]);
 
   useEffect(() => {
     if (createdBookingId) return;
@@ -267,25 +268,19 @@ export default function PublicTourDetail({
   ]);
 
   const openBooking = () => {
-    if (!user) {
-      message.info("Please sign in to book this tour.");
-      router.push(
-        `/login?redirect=${encodeURIComponent(window.location.pathname)}`,
-      );
-      return;
-    }
     const tourType = selectedType ?? tour?.type ?? "PRIVATE_TOUR";
     setCreatedBookingId(null);
+    setGuestAccessToken(null);
     setQuote(null);
     setCurrentStep(0);
-    setPayChoice(paypalEnabled === false ? "paylater" : "paynow");
+    setPayChoice("paynow");
     bookingForm.resetFields();
     bookingForm.setFieldsValue({
       tourType,
       tourId: tour?.id,
       departureTime: tour?.departureTimes?.[0],
-      customerName: user.name ?? "",
-      mail: user.email ?? "",
+      customerName: user?.name ?? "",
+      mail: user?.email ?? "",
       totalPax: 1,
       startingDate: dayjs().add(1, "day").startOf("day"),
     });
@@ -330,8 +325,16 @@ export default function PublicTourDetail({
     }
     setSavingBooking(true);
     try {
+      if (payChoice === "paylater" && !user) {
+        message.info("Please sign in to use pay later.");
+        return;
+      }
       if (payChoice === "paynow" && paypalEnabled === false) {
-        message.error("PayPal is not configured yet. Please choose Pay later.");
+        message.error(
+          user
+            ? "PayPal is not configured yet. Please choose Pay later."
+            : "PayPal is not configured right now. Please sign in for pay later or contact us.",
+        );
         return;
       }
       if (quote?.lateBooking && !values.lateAcknowledged) {
@@ -346,10 +349,10 @@ export default function PublicTourDetail({
         ...bookingValues,
         tourId: tour?.id,
         startingDate: values.startingDate?.format("YYYY-MM-DD"),
-        payLater: payChoice === "paylater",
+        payLater: payChoice === "paylater" && !!user,
         lateBooking: !!quote?.lateBooking,
         paymentNote:
-          payChoice === "paylater"
+          payChoice === "paylater" && user
             ? "Customer selected pay later on the website."
             : undefined,
       };
@@ -368,6 +371,7 @@ export default function PublicTourDetail({
         setBookingOpen(false);
       } else {
         setCreatedBookingId(res.data.booking?.id ?? null);
+        setGuestAccessToken(res.data.guestAccessToken ?? null);
         message.success(
           quote?.lateBooking
             ? "Booking held. Complete the PayPal payment below."
@@ -985,7 +989,16 @@ children: tour.insurancePolicy ? (
                   Complete the PayPal payment below. The booking stays unpaid until
                   PayPal confirms the capture. If you close this window, you can
                   finish the payment in{" "}
-                  <Link href="/my-bookings">My bookings</Link>.
+                  {user ? (
+                    <Link href="/my-bookings">My bookings</Link>
+                  ) : guestAccessToken ? (
+                    <Link href={`/booking/resume?token=${encodeURIComponent(guestAccessToken)}`}>
+                      your booking resume page
+                    </Link>
+                  ) : (
+                    "your booking confirmation email"
+                  )}
+                  . A confirmation email will be sent after PayPal confirms payment.
                 </>
               }
             />
@@ -1008,6 +1021,7 @@ children: tour.insurancePolicy ? (
             </Card>
             <PayPalCheckout
               bookingId={createdBookingId}
+              guestToken={guestAccessToken ?? undefined}
               onPaid={() => {
                 message.success("Payment received. Your booking is confirmed.");
                 setBookingOpen(false);
@@ -1260,7 +1274,7 @@ children: tour.insurancePolicy ? (
                   showIcon
                   style={{ marginBottom: 12 }}
                   message="Late booking — waiting list"
-                  description={`This departure was sealed at ${quote.dispatchCutoffTime ?? "21:00"}. Your booking will wait on a waiting-list bus and we will reply after 05:00 on the departure day. If no seat is available, the booking can be cancelled.`}
+                  description={`This departure was sealed at ${quote.dispatchCutoffTime ?? "the dispatch cutoff"}. Your booking will wait on a waiting-list bus and we will reply after 05:00 on the departure day. If no seat is available, the booking can be cancelled.`}
                 />
               ) : quote?.urgentBooking ? (
                 <Alert
@@ -1268,7 +1282,7 @@ children: tour.insurancePolicy ? (
                   showIcon
                   style={{ marginBottom: 12 }}
                   message="Urgent booking"
-                  description="This departure is close to the daily 21:00 dispatch cutoff. Please complete your booking now so we can arrange the bus and driver."
+                  description={`This departure is close to the daily ${quote.dispatchCutoffTime ?? "dispatch"} cutoff. Please complete your booking now so we can arrange the bus and driver.`}
                 />
               ) : null}
               {quote?.lateBooking && (
@@ -1329,13 +1343,27 @@ children: tour.insurancePolicy ? (
               <Form.Item label="Payment method" style={{ marginBottom: 12 }}>
                 <Radio.Group
                   value={payChoice}
-                  onChange={(e) => setPayChoice(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value as "paynow" | "paylater";
+                    if (next === "paylater" && !user) {
+                      message.info("Please sign in to use pay later.");
+                      return;
+                    }
+                    setPayChoice(next);
+                  }}
                 >
                   <Radio.Button value="paynow" disabled={paypalEnabled === false}>
                     Pay now with PayPal
                   </Radio.Button>
-                  <Radio.Button value="paylater">Pay later</Radio.Button>
+                  <Radio.Button value="paylater" disabled={!user}>
+                    Pay later
+                  </Radio.Button>
                 </Radio.Group>
+                {!user ? (
+                  <Typography.Text type="secondary" style={{ fontSize: 12, display: "block", marginTop: 8 }}>
+                    Guest checkout supports PayPal only. Sign in to pay later at the end of the tour.
+                  </Typography.Text>
+                ) : null}
               </Form.Item>
               <Card size="small" style={PRICE_CARD_STYLE}>
                 {quoteLoading ? (

@@ -121,7 +121,7 @@ function LoginContent() {
         </Form>
         <Flex justify="center" style={{ marginTop: 16 }}>
           <Typography.Text type="secondary">
-            No account? <a onClick={() => router.push("/register")}>Register</a>
+            Accounts are created by an administrator.
           </Typography.Text>
         </Flex>
       </Card>

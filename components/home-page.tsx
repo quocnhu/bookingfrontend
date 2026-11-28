@@ -588,14 +588,7 @@ export default function HomePage({
                       ))}
                     </Flex>
                     <Link
-                      href={
-                        user
-                          ? `/tour/${tour.slug || tour.id}`
-                          : `/login?redirect=${encodeURIComponent(
-                              `/tour/${tour.slug || tour.id}`,
-                            )}`
-                      }
-                      onClick={(e) => e.stopPropagation()}
+                      href={`/tour/${tour.slug || tour.id}`}
                       style={{ display: "block", marginTop: 4 }}
                     >
                       <Button

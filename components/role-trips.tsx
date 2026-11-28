@@ -41,6 +41,7 @@ import { message } from "@/lib/antd-message";
 import { api, getErrorMessage } from "@/lib/api";
 import { currentMonthRange } from "@/lib/date-range";
 import { useSocket } from "@/lib/use-socket";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 import GuideBookingsPanel, {
   type GuideBooking,
 } from "@/components/tour-guide/guide-bookings-panel";
@@ -153,6 +154,8 @@ export default function RoleTripsPage({
   }>({ assignments: [], leaves: [] });
 
   const { on } = useSocket();
+  const { dispatchOpenTime, recallCutoffTime, autoDispatchCutoffTime } =
+    useDispatchPolicy();
 
   const loadAssignments = useCallback(async () => {
     setLoading(true);
@@ -737,8 +740,8 @@ export default function RoleTripsPage({
           )}
           <Typography.Text type="secondary" style={{ fontSize: 11 }}>
             {mode === "provider"
-              ? "Assign drivers before 21:00 the night before. A reminder is sent 3 hours before the deadline; unassigned routes may be given to another provider."
-              : "Trips are confirmed by 21:00 the night before; crew and vehicle changes lock at 06:00 on the departure day."}
+              ? `Assign drivers before ${autoDispatchCutoffTime} the night before. A reminder is sent 3 hours before the deadline; unassigned routes may be given to another provider.`
+              : `Trips are confirmed by ${autoDispatchCutoffTime} the night before; crew and vehicle changes lock at ${recallCutoffTime} on the departure day.`}
           </Typography.Text>
         </Flex>
         <Flex

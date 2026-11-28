@@ -31,12 +31,11 @@ export function driverSourceLabel(
 ): string | null {
   const provider = driver?.provider ?? assignmentProvider;
   if (provider?.name) {
-    return provider.isCompany === false
-      ? `Outsourced · ${provider.name}`
-      : `Company · ${provider.name}`;
+    if (provider.isCompany === false) return `Outsourced · ${provider.name}`;
+    return "Company fleet";
   }
   if (driver?.driverProfile?.type === "FREELANCE") return "Freelance";
-  if (driver?.driverProfile?.type === "COMPANY") return "Company";
+  if (driver?.driverProfile?.type === "COMPANY") return "Company fleet";
   return null;
 }
 

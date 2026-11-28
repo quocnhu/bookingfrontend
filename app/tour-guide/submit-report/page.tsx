@@ -89,8 +89,8 @@ export default function SubmitReportPage() {
     try {
       const r = await api.get("/assignments/my-assignments");
       const items = r.data ?? [];
-      // Show DISPATCHED only once the tour has started (dispatch now happens
-      // by 21:00 the night before), plus VERIFYING/COMPLETED reports.
+      // Show DISPATCHED only once the tour has started (dispatch happens the
+      // night before, at the configured auto-dispatch cutoff), plus VERIFYING/COMPLETED reports.
       const today = dayjs().startOf("day");
       const list = items.filter(
         (a: any) =>

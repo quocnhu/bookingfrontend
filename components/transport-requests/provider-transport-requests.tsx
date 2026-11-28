@@ -29,6 +29,7 @@ import dayjs from "dayjs";
 import { message } from "@/lib/antd-message";
 import { api, getErrorMessage } from "@/lib/api";
 import { useSocket } from "@/lib/use-socket";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 
 const { Text, Title } = Typography;
 
@@ -149,6 +150,7 @@ export default function ProviderTransportRequests() {
   const [workloadOpen, setWorkloadOpen] = useState(false);
   const [workload, setWorkload] = useState<DriverWorkload | null>(null);
   const [workloadLoading, setWorkloadLoading] = useState(false);
+  const { autoDispatchCutoffTime, recallCutoffTime } = useDispatchPolicy();
 
   const [target, setTarget] = useState<TransportRequest | null>(null);
   const [candidates, setCandidates] = useState<Candidates | null>(null);
@@ -486,10 +488,10 @@ export default function ProviderTransportRequests() {
           The travel agent suggests one available driver and vehicle per request.
           Manual: you choose. Suggest: the suggested pick is pre-filled and you
           can accept or swap it. Fully automatic: requests are assigned
-          immediately with the suggested pick. Assign before 21:00 the day
+          immediately with the suggested pick. Assign before {autoDispatchCutoffTime} the day
           before — you will get a reminder 3 hours before the deadline, and an
           unassigned route may be given to another provider. Travel-agent
-          changes lock at 06:00 on the departure day.
+          changes lock at {recallCutoffTime} on the departure day.
         </Text>
       </Card>
 
@@ -719,7 +721,7 @@ export default function ProviderTransportRequests() {
                 </ul>
                 <Text type="secondary" style={{ fontSize: 11, display: "block", marginTop: 6 }}>
                   Assign a driver who can cover this route. Driver and vehicle
-                  must both be confirmed before the 21:00 deadline.
+                  must both be confirmed before the {autoDispatchCutoffTime} deadline.
                 </Text>
               </Card>
             )}
@@ -742,7 +744,7 @@ export default function ProviderTransportRequests() {
                         </Text>
                         <Text type="secondary" style={{ fontSize: 12 }}>
                           Accept this pick, or choose another driver/vehicle
-                          below. Assign by 21:00; changes lock at 06:00 on the
+                          below. Assign by {autoDispatchCutoffTime}; changes lock at {recallCutoffTime} on the
                           departure day.
                         </Text>
                         {!usingSuggestion && (

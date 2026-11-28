@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Flex, Typography } from "antd";
-import { CompassOutlined, LoginOutlined, ScheduleOutlined } from "@ant-design/icons";
+import { Avatar, Button, Dropdown, Flex, Typography } from "antd";
+import { CompassOutlined, LoginOutlined, LogoutOutlined, ScheduleOutlined, UserOutlined } from "@ant-design/icons";
 import { useApp } from "@/lib/app-context";
 import { BRAND } from "@/lib/site";
+import { roleStatusLabel } from "@/lib/user-labels";
 
 export default function PublicHeader() {
   const router = useRouter();
-  const { user, company, loading: authLoading } = useApp();
+  const { user, company, loading: authLoading, logout } = useApp();
   const brandName = company?.shortName?.trim() || BRAND;
   const brandLogo = company?.logoUrl?.trim() || null;
 
@@ -61,19 +62,55 @@ export default function PublicHeader() {
         </Typography.Title>
       </Link>
       <Flex gap={8} align="center">
-        <Link href="/tours" style={{ fontSize: 14, padding: "0 8px" }}>
-          All tours
-        </Link>
-        {authLoading ? null : user ? (
-          <Button
-            type="primary"
-            icon={<ScheduleOutlined />}
-            onClick={() => router.push("/my-bookings")}
-          >
-            My bookings
-          </Button>
+        {user ? (
+          <>
+            <Button
+              type="primary"
+              icon={<ScheduleOutlined />}
+              onClick={() => router.push("/my-bookings")}
+            >
+              My bookings
+            </Button>
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  {
+                    key: "profile",
+                    icon: <UserOutlined />,
+                    label: "Profile",
+                    onClick: () => router.push("/profile"),
+                  },
+                  { type: "divider" },
+                  {
+                    key: "logout",
+                    icon: <LogoutOutlined />,
+                    label: "Logout",
+                    danger: true,
+                    onClick: logout,
+                  },
+                ],
+              }}
+            >
+              <Flex align="center" gap={8} style={{ cursor: "pointer", padding: "4px 8px", borderRadius: 999 }}>
+                <Avatar size="small" src={user.avatarUrl || undefined} icon={<UserOutlined />} />
+                <Flex vertical gap={0} style={{ maxWidth: 180, minWidth: 0 }}>
+                  <Typography.Text strong ellipsis style={{ lineHeight: 1.2 }}>
+                    {user.name ?? user.email}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ fontSize: 11, lineHeight: 1.2 }}>
+                    {roleStatusLabel(user)}
+                  </Typography.Text>
+                </Flex>
+              </Flex>
+            </Dropdown>
+          </>
         ) : (
-          <Button icon={<LoginOutlined />} onClick={() => router.push("/login")}>
+          <Button
+            icon={<LoginOutlined />}
+            loading={authLoading}
+            onClick={() => router.push("/login")}
+          >
             Sign in
           </Button>
         )}

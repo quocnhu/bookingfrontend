@@ -24,7 +24,7 @@ const PROTECTED_PREFIXES = [
   "/transport-provider",
 ];
 
-const AUTH_PATHS = ["/login", "/register"];
+const AUTH_PATHS = ["/login"];
 
 function isProtected(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(

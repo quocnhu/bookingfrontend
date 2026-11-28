@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { Flex, Spin } from "antd";
 import {
   BankOutlined,
+  BellOutlined,
   DollarOutlined,
   FileTextOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import RoleShell from "@/components/role-shell";
 import { getDefaultRoute, useApp } from "@/lib/app-context";
@@ -26,6 +28,16 @@ const HOTEL_MENU = [
     key: "/hotel/commission",
     icon: <DollarOutlined />,
     label: "Commission",
+  },
+  {
+    key: "/notifications",
+    icon: <BellOutlined />,
+    label: "Notifications",
+  },
+  {
+    key: "/hotel/profile",
+    icon: <UserOutlined />,
+    label: "Profile",
   },
 ];
 

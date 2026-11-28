@@ -216,20 +216,8 @@ export default function DashboardPage() {
         },
         {
           title: "Tourists",
-          value: stats?.touristUsers ?? 0,
+          value: stats?.googleTourists ?? 0,
           icon: <TeamOutlined />,
-          parts: [
-            {
-              label: "Google account",
-              value: stats?.googleTourists ?? 0,
-              color: "#DB4437",
-            },
-            {
-              label: "Local account",
-              value: stats?.localTourists ?? 0,
-              color: token.colorPrimary,
-            },
-          ],
         },
         { title: "Roles", value: stats?.totalRoles ?? 0, icon: <TeamOutlined /> },
         { title: "Permissions", value: stats?.totalPermissions ?? 0, icon: <LockOutlined /> },

@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Col,
+  DatePicker,
   Descriptions,
   Drawer,
   Flex,
@@ -21,8 +22,10 @@ import {
   CheckCircleOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
+import type { Dayjs } from "dayjs";
 import { message } from "@/lib/antd-message";
 import { api, getErrorMessage } from "@/lib/api";
+import { currentMonthRange } from "@/lib/date-range";
 
 type BookingPaymentRecord = {
   id: string;
@@ -92,6 +95,7 @@ export default function BookingPaymentsTab() {
   const [search, setSearch] = useState("");
   const [payment, setPayment] = useState<string | undefined>();
   const [channel, setChannel] = useState<string | undefined>("WEBSITE");
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>(() => currentMonthRange());
   const [selected, setSelected] = useState<BookingPaymentRow | null>(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -105,6 +109,8 @@ export default function BookingPaymentsTab() {
           payment,
           channel,
           search: search.trim() || undefined,
+          fromDate: dateRange[0]?.format("YYYY-MM-DD"),
+          toDate: dateRange[1]?.format("YYYY-MM-DD"),
         },
       });
       setRows(data.items ?? []);
@@ -115,7 +121,7 @@ export default function BookingPaymentsTab() {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.current, page.pageSize, payment, channel, search]);
+  }, [page.current, page.pageSize, payment, channel, search, dateRange]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -171,7 +177,7 @@ export default function BookingPaymentsTab() {
       style={{ borderRadius: 12 }}
     >
       <Row gutter={[8, 8]} align="middle" style={{ marginBottom: 12 }}>
-        <Col xs={24} md={12}>
+        <Col xs={24} md={10}>
           <Input
             allowClear
             prefix={<SearchOutlined />}
@@ -183,7 +189,20 @@ export default function BookingPaymentsTab() {
             }}
           />
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={24} md={8}>
+          <DatePicker.RangePicker
+            value={dateRange}
+            allowClear={false}
+            style={{ width: "100%" }}
+            onChange={(v) => {
+              if (v?.[0] && v?.[1]) {
+                setDateRange([v[0], v[1]]);
+                setPage((p) => ({ ...p, current: 1 }));
+              }
+            }}
+          />
+        </Col>
+        <Col xs={12} md={3}>
           <Select
             allowClear
             placeholder="Payment status"
@@ -199,7 +218,7 @@ export default function BookingPaymentsTab() {
             }))}
           />
         </Col>
-        <Col xs={12} md={6}>
+        <Col xs={12} md={3}>
           <Select
             allowClear
             placeholder="Channel"

@@ -13,6 +13,7 @@ type PayPalConfig = {
 
 type Props = {
   bookingId: string;
+  guestToken?: string;
   onPaid: () => void;
   onError?: (message: string) => void;
 };
@@ -43,7 +44,12 @@ function loadPayPalSdk(clientId: string, currency: string) {
   return sdkPromise;
 }
 
-export default function PayPalCheckout({ bookingId, onPaid, onError }: Props) {
+export default function PayPalCheckout({
+  bookingId,
+  guestToken,
+  onPaid,
+  onError,
+}: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [config, setConfig] = useState<PayPalConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +98,10 @@ export default function PayPalCheckout({ bookingId, onPaid, onError }: Props) {
           style: { layout: "vertical", shape: "rect", label: "paypal", height: 45 },
           createOrder: async () => {
             setNotice(null);
-            const res = await api.post("/payments/paypal/orders", { bookingId });
+            const res = await api.post("/payments/paypal/orders", {
+              bookingId,
+              ...(guestToken ? { guestToken } : {}),
+            });
             return res.data.orderId as string;
           },
           onApprove: async (data: { orderID: string }) => {
@@ -100,6 +109,7 @@ export default function PayPalCheckout({ bookingId, onPaid, onError }: Props) {
               await api.post("/payments/paypal/capture", {
                 bookingId,
                 orderId: data.orderID,
+                ...(guestToken ? { guestToken } : {}),
               });
               if (paidRef.current) return;
               paidRef.current = true;
@@ -112,7 +122,10 @@ export default function PayPalCheckout({ bookingId, onPaid, onError }: Props) {
           },
           onCancel: () => {
             void api
-              .post("/payments/paypal/cancel", { bookingId })
+              .post("/payments/paypal/cancel", {
+                bookingId,
+                ...(guestToken ? { guestToken } : {}),
+              })
               .catch(() => undefined);
             setNotice(
               "PayPal payment was cancelled. Your booking is still unpaid — you can try again below.",

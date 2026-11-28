@@ -26,6 +26,7 @@ import BoardColumn from "@/components/dispatch-board/BoardColumn";
 import TourTemplateModal from "@/components/dispatch-board/TourTemplateModal";
 import type { BoardItem } from "@/components/dispatch-board/types";
 import { TYPE_META, sortByDate } from "@/components/dispatch-board/types";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 
 const { Text } = Typography;
 
@@ -42,6 +43,7 @@ export default function MyTripsBoard({
   onRefresh?: () => void;
 }) {
   const { token } = antdTheme.useToken();
+  const { autoDispatchCutoffTime, recallCutoffTime } = useDispatchPolicy();
   const today = dayjs().add(7, "hour").startOf("day");
   const [selectedDate, setSelectedDate] = useState<Dayjs | null>(null);
   const [templateTarget, setTemplateTarget] = useState<BoardItem | null>(null);
@@ -347,9 +349,9 @@ export default function MyTripsBoard({
 
       <Flex justify="center" style={{ marginTop: 12 }}>
         <Text type="secondary" style={{ fontSize: 11 }}>
-          <ScheduleOutlined /> Trips are confirmed by 21:00 the night before and
-          locked at 06:00 on the departure day. This board is read-only — admin or
-          operations manage changes.
+          <ScheduleOutlined /> Trips are confirmed by {autoDispatchCutoffTime} the
+          night before and locked at {recallCutoffTime} on the departure day. This
+          board is read-only — admin or operations manage changes.
         </Text>
       </Flex>
 

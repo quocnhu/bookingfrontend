@@ -17,6 +17,9 @@ export interface SessionUser {
   providerId?: string | null;
   permissions: string[];
   roles?: any[];
+  guideProfile?: { type?: "OFFICIAL" | "FREELANCE" | null } | null;
+  driverProfile?: { type?: "COMPANY" | "FREELANCE" | "PROVIDER" | null; licenseNumber?: string | null } | null;
+  provider?: { id: string; name: string; isCompany?: boolean | null } | null;
 }
 
 const ROLE_DEFAULT_ROUTES: Record<string, string> = {

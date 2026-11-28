@@ -4,13 +4,14 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Spin, Flex } from "antd";
 import RoleShell from "@/components/role-shell";
-import { CarOutlined, DashboardOutlined, UserOutlined, CalendarOutlined } from "@ant-design/icons";
+import { CarOutlined, DashboardOutlined, UserOutlined, CalendarOutlined, BellOutlined } from "@ant-design/icons";
 import { useApp, getDefaultRoute } from "@/lib/app-context";
 
 const DRIVER_MENU = [
   { key: "/driver/dashboard", icon: <DashboardOutlined />, label: "Dashboard" },
   { key: "/driver/my-trips", icon: <CarOutlined />, label: "My Trips" },
   { key: "/driver/day-off", icon: <CalendarOutlined />, label: "Day Off" },
+  { key: "/notifications", icon: <BellOutlined />, label: "Notifications" },
   { key: "/driver/profile", icon: <UserOutlined />, label: "Profile" },
 ];
 

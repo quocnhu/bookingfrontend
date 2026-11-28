@@ -41,6 +41,7 @@ import {
   leaveDayCount,
   leaveTimingHint,
 } from "@/lib/leave";
+import { useDispatchPolicy } from "@/lib/use-dispatch-policy";
 import dayjs, { Dayjs } from "dayjs";
 
 const { RangePicker } = DatePicker;
@@ -226,6 +227,7 @@ export default function LeavesAdminPage() {
   const [guideHoldsOpen, setGuideHoldsOpen] = useState(false);
   const [createForm] = Form.useForm();
   const createEmergency = Form.useWatch("isEmergency", createForm) === true;
+  const { autoDispatchCutoffTime } = useDispatchPolicy();
   const [savingCreate, setSavingCreate] = useState(false);
   const [staffOptions, setStaffOptions] = useState<
     { value: string; label: string; group?: string; role?: string }[]
@@ -679,7 +681,7 @@ export default function LeavesAdminPage() {
             type="secondary"
             style={{ display: "block", fontSize: 11, marginBottom: 12 }}
           >
-            {leaveTimingHint(createEmergency)}
+            {leaveTimingHint(createEmergency, autoDispatchCutoffTime)}
           </Typography.Text>
           <Form.Item
             name="range"
@@ -690,7 +692,7 @@ export default function LeavesAdminPage() {
               style={{ width: "100%" }}
               format="DD MMM YYYY"
               disabledDate={(d: Dayjs) =>
-                isLeaveDateDisabled(d, createEmergency)
+                isLeaveDateDisabled(d, createEmergency, dayjs(), autoDispatchCutoffTime)
               }
             />
           </Form.Item>

@@ -114,14 +114,14 @@ const driveUserEmployment = (u: DriveUser) => {
   if (u.role === "TOUR_GUIDE") {
     return u.guideProfile?.type === "OFFICIAL"
       ? { label: "Company", order: 1, color: "green" }
-      : { label: "Freelancer", order: 2, color: "lime" };
+      : { label: "Freelance", order: 2, color: "lime" };
   }
   if (u.role === "DRIVER") {
     const t = u.driverProfile?.type;
     if (t === "COMPANY") return { label: "Company", order: 1, color: "blue" };
     if (t === "PROVIDER" || u.provider?.isCompany === false)
       return { label: "Provider", order: 3, color: "purple" };
-    return { label: "Freelancer", order: 2, color: "cyan" };
+    return { label: "Freelance", order: 2, color: "cyan" };
   }
   if (u.role === "TRANSPORT_PROVIDER") {
     return u.provider?.isCompany === false

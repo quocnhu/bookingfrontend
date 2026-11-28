@@ -196,10 +196,32 @@ export default function ProfilePage() {
                 <MailOutlined style={{ marginRight: 6 }} />
                 {user.email}
               </Typography.Text>
-              <Space style={{ marginTop: 10 }}>
+              <Space style={{ marginTop: 10 }} wrap>
                 <Tag color={roleColor.tag} style={{ fontWeight: 700, textTransform: "uppercase" }}>
                   {user.role}
                 </Tag>
+                {user.role === "TOUR_GUIDE" && user.guideProfile?.type && (
+                  <Tag color={user.guideProfile.type === "OFFICIAL" ? "green" : "lime"}>
+                    {user.guideProfile.type === "OFFICIAL" ? "Company" : "Freelance"}
+                  </Tag>
+                )}
+                {user.role === "DRIVER" && user.driverProfile?.type && (
+                  <Tag
+                    color={
+                      user.driverProfile.type === "COMPANY"
+                        ? "blue"
+                        : user.driverProfile.type === "PROVIDER" || user.provider?.isCompany === false
+                          ? "purple"
+                          : "cyan"
+                    }
+                  >
+                    {user.driverProfile.type === "COMPANY"
+                      ? "Company"
+                      : user.driverProfile.type === "PROVIDER" || user.provider?.isCompany === false
+                        ? "Provider"
+                        : "Freelance"}
+                  </Tag>
+                )}
                 {user.authProvider && (
                   <Tag icon={<CheckCircleOutlined />}>
                     {providerLabel[user.authProvider] ?? user.authProvider}

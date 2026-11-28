@@ -32,6 +32,7 @@ import {
 } from "@ant-design/icons";
 import { useApp } from "@/lib/app-context";
 import { BRAND } from "@/lib/site";
+import { roleStatusLabel } from "@/lib/user-labels";
 import NotificationCenter from "@/components/notification-center";
 
 const { Header, Sider, Content } = Layout;
@@ -41,9 +42,10 @@ interface RoleShellProps {
   menuItems: { key: string; icon: React.ReactNode; label: string }[];
   roleLabel: string;
   roleColor: string;
+  profilePath?: string;
 }
 
-export default function RoleShell({ children, menuItems, roleLabel, roleColor }: RoleShellProps) {
+export default function RoleShell({ children, menuItems, roleLabel, roleColor, profilePath }: RoleShellProps) {
   const { user, company, loading, theme, toggleTheme, logout } = useApp();
   const { token } = antdTheme.useToken();
   const brandName = company?.shortName?.trim() || BRAND;
@@ -217,13 +219,14 @@ export default function RoleShell({ children, menuItems, roleLabel, roleColor }:
               />
               <NotificationCenter />
               <Dropdown
+                trigger={["click"]}
                 menu={{
                   items: [
                     {
                       key: "profile",
                       icon: <UserOutlined />,
                       label: "Profile",
-                      onClick: () => router.push(`/${roleLabel.toLowerCase().replace(/\s+/g, "-")}/profile`),
+                      onClick: () => router.push(profilePath ?? `/${roleLabel.toLowerCase().replace(/\s+/g, "-")}/profile`),
                     },
                     { type: "divider" },
                     {
@@ -256,7 +259,7 @@ export default function RoleShell({ children, menuItems, roleLabel, roleColor }:
                     <>
                       <Typography.Text strong>{user.name ?? user.email}</Typography.Text>
                       <Tag color={roleColor} style={{ marginInlineEnd: 0 }}>
-                        {user.role}
+                        {roleStatusLabel(user)}
                       </Tag>
                     </>
                   )}
