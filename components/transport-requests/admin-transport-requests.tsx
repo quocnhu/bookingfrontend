@@ -1,42 +1,27 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
   Button,
   Card,
   DatePicker,
-  Drawer,
   Flex,
   Input,
-  InputNumber,
-  Modal,
   Select,
   Space,
-  Switch,
   Table,
   Tag,
-  TimePicker,
-  Tooltip,
   Typography,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import {
-  CarOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  SendOutlined,
-  SettingOutlined,
-  StopOutlined,
-  UserSwitchOutlined,
-} from "@ant-design/icons";
+import { CarOutlined, ClockCircleOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { message } from "@/lib/antd-message";
 import { api, getErrorMessage } from "@/lib/api";
 import { currentMonthRange } from "@/lib/date-range";
 import { useSocket } from "@/lib/use-socket";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 type RequestStatus =
   | "NOT_REQUIRED"
@@ -68,49 +53,6 @@ interface TransportRequest {
   providerDeclineReason?: string | null;
 }
 
-interface ProviderOption {
-  id: string;
-  name: string;
-}
-
-interface CandidateDriver {
-  id: string;
-  name?: string | null;
-  email?: string | null;
-  licenseNumber?: string | null;
-  rating?: number;
-  workloadDays?: number;
-  workloadTrips?: number;
-  available: boolean;
-  busy: boolean;
-  onLeave: boolean;
-}
-
-interface CandidateVehicle {
-  id: string;
-  plateNumber?: string | null;
-  capacity?: number | null;
-  brand?: string | null;
-  available: boolean;
-  busy: boolean;
-}
-
-interface Candidates {
-  drivers: CandidateDriver[];
-  vehicles: CandidateVehicle[];
-  recommendedDriverId?: string | null;
-  recommendedVehicleId?: string | null;
-  workloadWindow?: { days: number };
-}
-
-interface Settings {
-  enabled: boolean;
-  sendDaysBefore: number;
-  sendTime: string;
-  deadlineTime: string;
-  minLeadHours: number;
-}
-
 const STATUS_COLOR: Record<RequestStatus, string> = {
   NOT_REQUIRED: "default",
   REQUESTED: "orange",
@@ -131,8 +73,6 @@ const STATUS_LABEL: Record<RequestStatus, string> = {
   CANCELLED: "Cancelled",
 };
 
-const timeToDayjs = (value: string) => dayjs(`2000-01-01T${value}:00`);
-
 export default function AdminTransportRequests() {
   const { on } = useSocket();
   const [rows, setRows] = useState<TransportRequest[]>([]);
@@ -142,23 +82,6 @@ export default function AdminTransportRequests() {
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(() =>
     currentMonthRange(),
   );
-  const [providers, setProviders] = useState<ProviderOption[]>([]);
-
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [settingsSaving, setSettingsSaving] = useState(false);
-
-  const [sendTarget, setSendTarget] = useState<TransportRequest | null>(null);
-  const [sendProviderId, setSendProviderId] = useState<string | undefined>();
-  const [sendNote, setSendNote] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const [overrideTarget, setOverrideTarget] = useState<TransportRequest | null>(null);
-  const [candidates, setCandidates] = useState<Candidates | null>(null);
-  const [candidatesLoading, setCandidatesLoading] = useState(false);
-  const [overrideDriverId, setOverrideDriverId] = useState<string | undefined>();
-  const [overrideVehicleId, setOverrideVehicleId] = useState<string | undefined>();
-  const [overrideNote, setOverrideNote] = useState("");
-  const [overriding, setOverriding] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,172 +100,15 @@ export default function AdminTransportRequests() {
     }
   }, [statusFilter, search, range]);
 
-  const loadSettings = useCallback(async () => {
-    try {
-      const { data } = await api.get("/transport-requests/settings");
-      setSettings(data);
-    } catch (error) {
-      message.error(getErrorMessage(error, "Could not load settings"));
-    }
-  }, []);
-
-  const loadProviders = useCallback(async () => {
-    try {
-      const { data } = await api.get("/transportation-providers");
-      setProviders(
-        (data ?? []).map((p: ProviderOption) => ({ id: p.id, name: p.name })),
-      );
-    } catch {
-      setProviders([]);
-    }
-  }, []);
-
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    loadSettings();
-    loadProviders();
-  }, [loadSettings, loadProviders]);
-
-  useEffect(() => {
     const off = on("transport:refresh", () => load());
     return () => off();
   }, [on, load]);
-
-  const openSend = (row: TransportRequest) => {
-    setSendTarget(row);
-    setSendProviderId(row.provider?.id);
-    setSendNote(row.providerRequestNote ?? "");
-  };
-
-  const submitSend = async () => {
-    if (!sendTarget) return;
-    if (!sendProviderId) {
-      message.warning("Select a transportation provider");
-      return;
-    }
-    setSending(true);
-    try {
-      await api.post(`/transport-requests/${sendTarget.id}/send`, {
-        providerId: sendProviderId,
-        note: sendNote.trim() || undefined,
-      });
-      message.success("Transport request sent");
-      setSendTarget(null);
-      await load();
-    } catch (error) {
-      message.error(getErrorMessage(error, "Could not send the request"));
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const cancelRequest = (row: TransportRequest) => {
-    Modal.confirm({
-      title: "Cancel this transport request?",
-      content: `${row.tourName ?? row.code ?? "Trip"} will no longer ask the provider for a driver.`,
-      okText: "Cancel request",
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        try {
-          await api.post(`/transport-requests/${row.id}/cancel`, {});
-          message.success("Transport request cancelled");
-          await load();
-        } catch (error) {
-          message.error(getErrorMessage(error, "Could not cancel the request"));
-        }
-      },
-    });
-  };
-
-  const openOverride = async (row: TransportRequest) => {
-    setOverrideTarget(row);
-    setCandidates(null);
-    setOverrideDriverId(row.driver?.id);
-    setOverrideVehicleId(row.vehicle?.id);
-    setOverrideNote("");
-    setCandidatesLoading(true);
-    try {
-      const { data } = await api.get(`/transport-requests/candidates/${row.id}`);
-      setCandidates(data);
-      setOverrideDriverId(data?.recommendedDriverId ?? row.driver?.id);
-      setOverrideVehicleId(data?.recommendedVehicleId ?? row.vehicle?.id);
-    } catch (error) {
-      message.error(getErrorMessage(error, "Could not load drivers and vehicles"));
-    } finally {
-      setCandidatesLoading(false);
-    }
-  };
-
-  const submitOverride = async () => {
-    if (!overrideTarget) return;
-    if (!overrideDriverId) {
-      message.warning("Select a driver");
-      return;
-    }
-    if (!overrideVehicleId) {
-      message.warning("Select a vehicle");
-      return;
-    }
-    setOverriding(true);
-    try {
-      await api.post(`/transport-requests/${overrideTarget.id}/override`, {
-        providerId: overrideTarget.provider?.id,
-        driverId: overrideDriverId,
-        vehicleId: overrideVehicleId,
-        note: overrideNote.trim() || undefined,
-      });
-      message.success("Driver and vehicle assigned");
-      setOverrideTarget(null);
-      await load();
-    } catch (error) {
-      message.error(getErrorMessage(error, "Could not assign the driver"));
-    } finally {
-      setOverriding(false);
-    }
-  };
-
-  const saveSettings = async () => {
-    if (!settings) return;
-    setSettingsSaving(true);
-    try {
-      const { data } = await api.put("/transport-requests/settings", settings);
-      setSettings(data);
-      message.success("Transport request settings saved");
-    } catch (error) {
-      message.error(getErrorMessage(error, "Could not save settings"));
-    } finally {
-      setSettingsSaving(false);
-    }
-  };
-
-  const driverOptions = useMemo(
-    () =>
-      (candidates?.drivers ?? []).map((driver) => ({
-        value: driver.id,
-        label: `${driver.name ?? driver.email ?? driver.id} · ${driver.workloadDays ?? 0} tour day(s)${
-          driver.available ? "" : driver.onLeave ? " · on leave" : " · busy"
-        }`,
-        disabled: !driver.available,
-      })),
-    [candidates],
-  );
-
-  const vehicleOptions = useMemo(
-    () =>
-      (candidates?.vehicles ?? []).map((vehicle) => ({
-        value: vehicle.id,
-        label: `${vehicle.plateNumber ?? vehicle.id} · ${vehicle.capacity ?? 0} seats${
-          vehicle.available ? "" : " · busy"
-        }`,
-        disabled: !vehicle.available,
-      })),
-    [candidates],
-  );
 
   const columns: ColumnsType<TransportRequest> = [
     {
@@ -415,149 +181,10 @@ export default function AdminTransportRequests() {
           <Text type="secondary">—</Text>
         ),
     },
-    {
-      title: "Actions",
-      key: "actions",
-      width: 230,
-      render: (_, row) => {
-        const closed = row.status === "COMPLETED";
-        const open =
-          row.providerRequestStatus === "REQUESTED" ||
-          row.providerRequestStatus === "VIEWED";
-        const canSend =
-          !closed &&
-          (row.providerRequestStatus === "NOT_REQUIRED" ||
-            row.providerRequestStatus === "DECLINED" ||
-            row.providerRequestStatus === "EXPIRED" ||
-            row.providerRequestStatus === "CANCELLED");
-        return (
-          <Space wrap size={4}>
-            {canSend && (
-              <Button size="small" icon={<SendOutlined />} onClick={() => openSend(row)}>
-                {row.providerRequestStatus === "NOT_REQUIRED" ? "Send" : "Resend"}
-              </Button>
-            )}
-            {open && !closed && (
-              <Button
-                size="small"
-                danger
-                icon={<StopOutlined />}
-                onClick={() => cancelRequest(row)}
-              >
-                Cancel
-              </Button>
-            )}
-            {!!row.provider?.id && !closed && (
-              <Tooltip title="Assign a driver/vehicle directly, without waiting for the provider">
-                <Button
-                  size="small"
-                  icon={<UserSwitchOutlined />}
-                  onClick={() => openOverride(row)}
-                >
-                  Override
-                </Button>
-              </Tooltip>
-            )}
-            {closed && <Text type="secondary">Closed</Text>}
-          </Space>
-        );
-      },
-    },
   ];
 
   return (
     <Flex vertical gap={16}>
-      <Card
-        title={
-          <Space>
-            <SettingOutlined />
-            <span>Transport request schedule</span>
-          </Space>
-        }
-        size="small"
-      >
-        {settings ? (
-          <Flex wrap gap={20} align="end">
-            <Flex vertical gap={4}>
-              <Text type="secondary">Automatic requests</Text>
-              <Switch
-                checked={settings.enabled}
-                onChange={(enabled) => setSettings({ ...settings, enabled })}
-                checkedChildren="On"
-                unCheckedChildren="Off"
-              />
-            </Flex>
-            <Flex vertical gap={4}>
-              <Text type="secondary">Send</Text>
-              <Space>
-                <InputNumber
-                  min={0}
-                  max={30}
-                  value={settings.sendDaysBefore}
-                  onChange={(value) =>
-                    setSettings({ ...settings, sendDaysBefore: Number(value ?? 0) })
-                  }
-                  style={{ width: 80 }}
-                />
-                <Text>day(s) before at</Text>
-                <TimePicker
-                  format="HH:mm"
-                  allowClear={false}
-                  value={timeToDayjs(settings.sendTime)}
-                  onChange={(value) =>
-                    setSettings({
-                      ...settings,
-                      sendTime: value ? value.format("HH:mm") : settings.sendTime,
-                    })
-                  }
-                />
-              </Space>
-            </Flex>
-            <Flex vertical gap={4}>
-              <Text type="secondary">Provider deadline</Text>
-              <TimePicker
-                format="HH:mm"
-                allowClear={false}
-                value={timeToDayjs(settings.deadlineTime)}
-                onChange={(value) =>
-                  setSettings({
-                    ...settings,
-                    deadlineTime: value ? value.format("HH:mm") : settings.deadlineTime,
-                  })
-                }
-              />
-              <Text type="secondary" style={{ fontSize: 11 }}>
-                Day before departure
-              </Text>
-            </Flex>
-            <Flex vertical gap={4}>
-              <Text type="secondary">Minimum lead time</Text>
-              <InputNumber
-                min={0}
-                max={72}
-                addonAfter="hours"
-                value={settings.minLeadHours}
-                onChange={(value) =>
-                  setSettings({ ...settings, minLeadHours: Number(value ?? 0) })
-                }
-                style={{ width: 130 }}
-              />
-            </Flex>
-            <Button type="primary" loading={settingsSaving} onClick={saveSettings}>
-              Save settings
-            </Button>
-          </Flex>
-        ) : (
-          <Text type="secondary">Loading settings…</Text>
-        )}
-        <Alert
-          style={{ marginTop: 12 }}
-          type="info"
-          showIcon
-          message={`Requests are sent automatically to the assigned third-party provider with a suggested driver and vehicle. The provider accepts the suggestion or swaps in another driver. The standard deadline is ${settings?.deadlineTime ?? "21:00"} the day before; travel-agent changes are locked at the recall cutoff on the departure day.`}
-        />
-      </Card>
-
       <Card
         title={
           <Space>
@@ -606,140 +233,6 @@ export default function AdminTransportRequests() {
         />
       </Card>
 
-      <Modal
-        title="Send transport request"
-        open={!!sendTarget}
-        onCancel={() => setSendTarget(null)}
-        onOk={submitSend}
-        okText="Send request"
-        confirmLoading={sending}
-      >
-        <Flex vertical gap={12}>
-          <div>
-            <Text strong>{sendTarget?.tourName ?? sendTarget?.code}</Text>
-            <div>
-              <Text type="secondary">
-                {sendTarget
-                  ? `${dayjs(sendTarget.startDate).format("DD MMM YYYY")} · ${sendTarget.totalPax ?? 0} pax`
-                  : ""}
-              </Text>
-            </div>
-          </div>
-          <div>
-            <Text type="secondary">Transportation provider</Text>
-            <Select
-              style={{ width: "100%", marginTop: 4 }}
-              placeholder="Select a provider"
-              value={sendProviderId}
-              onChange={setSendProviderId}
-              options={providers.map((provider) => ({
-                value: provider.id,
-                label: provider.name,
-              }))}
-            />
-          </div>
-          <div>
-            <Text type="secondary">Note for the provider</Text>
-            <Input.TextArea
-              rows={3}
-              value={sendNote}
-              onChange={(event) => setSendNote(event.target.value)}
-              placeholder="Vehicle type, pickup notes, contact person…"
-              style={{ marginTop: 4 }}
-            />
-          </div>
-        </Flex>
-      </Modal>
-
-      <Drawer
-        title="Assign driver & vehicle"
-        open={!!overrideTarget}
-        onClose={() => setOverrideTarget(null)}
-        width={480}
-        extra={
-          <Button
-            type="primary"
-            icon={<CheckCircleOutlined />}
-            loading={overriding}
-            onClick={submitOverride}
-          >
-            Assign
-          </Button>
-        }
-      >
-        {overrideTarget && (
-          <Flex vertical gap={16}>
-            <div>
-              <Title level={5} style={{ margin: 0 }}>
-                {overrideTarget.tourName ?? overrideTarget.code}
-              </Title>
-              <Text type="secondary">
-                {dayjs(overrideTarget.startDate).format("DD MMM YYYY")} ·{" "}
-                {overrideTarget.totalPax ?? 0} pax ·{" "}
-                {overrideTarget.provider?.name ?? "No provider"}
-              </Text>
-            </div>
-            {overrideTarget.providerRequestNote && (
-              <Alert
-                type="info"
-                showIcon
-                message="Request note"
-                description={overrideTarget.providerRequestNote}
-              />
-            )}
-            {!!overrideTarget.pickups?.length && (
-              <div>
-                <Text strong>Pickups</Text>
-                <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
-                  {overrideTarget.pickups.map((pickup, index) => (
-                    <li key={`${pickup.pickup}-${index}`}>
-                      {pickup.customerName ? `${pickup.customerName}: ` : ""}
-                      {pickup.pickup ?? "—"}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <div>
-              <Text type="secondary">
-                Drivers are ranked by least tour days in the last{" "}
-                {candidates?.workloadWindow?.days ?? 30} days.
-              </Text>
-              <Select
-                showSearch
-                optionFilterProp="label"
-                style={{ width: "100%", marginTop: 4 }}
-                placeholder="Select a driver"
-                loading={candidatesLoading}
-                value={overrideDriverId}
-                onChange={setOverrideDriverId}
-                options={driverOptions}
-              />
-            </div>
-            <div>
-              <Text type="secondary">Vehicle</Text>
-              <Select
-                allowClear
-                style={{ width: "100%", marginTop: 4 }}
-                placeholder="Select a vehicle"
-                loading={candidatesLoading}
-                value={overrideVehicleId}
-                onChange={setOverrideVehicleId}
-                options={vehicleOptions}
-              />
-            </div>
-            <div>
-              <Text type="secondary">Note</Text>
-              <Input.TextArea
-                rows={3}
-                value={overrideNote}
-                onChange={(event) => setOverrideNote(event.target.value)}
-                style={{ marginTop: 4 }}
-              />
-            </div>
-          </Flex>
-        )}
-      </Drawer>
     </Flex>
   );
 }

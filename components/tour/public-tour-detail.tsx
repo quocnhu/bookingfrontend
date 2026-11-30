@@ -43,6 +43,7 @@ import {
 } from "@ant-design/icons";
 import { api, getErrorMessage } from "@/lib/api";
 import { useApp } from "@/lib/app-context";
+import { useSystemToday } from "@/lib/use-system-today";
 import { useMapSrc } from "@/lib/use-map-src";
 import { discountedPrice, discountFor, isTypePromoActive } from "@/lib/promo";
 import {
@@ -101,6 +102,7 @@ export default function PublicTourDetail({
 }) {
   const router = useRouter();
   const { user, hasPermission } = useApp();
+  const systemToday = useSystemToday();
 
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingForm] = Form.useForm();
@@ -282,7 +284,7 @@ export default function PublicTourDetail({
       customerName: user?.name ?? "",
       mail: user?.email ?? "",
       totalPax: 1,
-      startingDate: dayjs().add(1, "day").startOf("day"),
+      startingDate: dayjs(systemToday).add(1, "day").startOf("day"),
     });
     setBookingOpen(true);
   };
@@ -359,7 +361,7 @@ export default function PublicTourDetail({
       const res = await api.post("/bookings/website", payload);
       if (quote?.lateBooking) {
         message.success(
-          `Booking ${res.data.booking?.bookingRef ?? ""} joined the waiting list. We will reply after 05:00 on the departure day.`,
+          `Booking ${res.data.booking?.bookingRef ?? ""} joined the waiting list. We will email you once your late request is accepted or a seat is confirmed.`,
         );
       }
       if (payChoice === "paylater") {
@@ -1081,7 +1083,9 @@ children: tour.insurancePolicy ? (
                     <DatePicker
                       style={{ width: "100%" }}
                       format="DD MMM YYYY"
-                      disabledDate={(date) => date.isBefore(dayjs().startOf("day"))}
+                      disabledDate={(date) =>
+                        date.isBefore(dayjs(systemToday).startOf("day"))
+                      }
                     />
                   </Form.Item>
                 </Col>
@@ -1274,7 +1278,7 @@ children: tour.insurancePolicy ? (
                   showIcon
                   style={{ marginBottom: 12 }}
                   message="Late booking — waiting list"
-                  description={`This departure was sealed at ${quote.dispatchCutoffTime ?? "the dispatch cutoff"}. Your booking will wait on a waiting-list bus and we will reply after 05:00 on the departure day. If no seat is available, the booking can be cancelled.`}
+                  description={`This departure was sealed at ${quote.dispatchCutoffTime ?? "the dispatch cutoff"}. Your booking will wait on a waiting-list bus and we will email you when it is accepted or a seat is confirmed. If no seat is available, the booking can be cancelled.`}
                 />
               ) : quote?.urgentBooking ? (
                 <Alert
@@ -1304,7 +1308,7 @@ children: tour.insurancePolicy ? (
                 >
                   <Checkbox>
                     I understand this is a late booking. The tour is not
-                    confirmed until the travel agent replies after 05:00.
+                    confirmed until the travel agent accepts it by email.
                   </Checkbox>
                 </Form.Item>
               )}

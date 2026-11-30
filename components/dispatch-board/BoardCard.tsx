@@ -25,7 +25,6 @@ import {
   CarOutlined,
   CheckCircleOutlined,
   CheckOutlined,
-  ClockCircleOutlined,
   CloseOutlined,
   EnvironmentOutlined,
   FileTextOutlined,
@@ -610,7 +609,7 @@ export default function BoardCard({
   crew?: BoardCrew;
   onCrewChange?: (
     assignment: BoardItem,
-    field: "guideId" | "driverId",
+    field: "guideId",
     userId: string | null,
   ) => void;
   reminderModeSavingId?: string | null;
@@ -722,13 +721,21 @@ export default function BoardCard({
     a.status !== "CANCELED" &&
     !isPastTour &&
     (!sealed || draggingFromWaitingList);
-  const waitingAccent = "#d46b08";
+  const waitingAccent = "#14b8a6";
   const cardAccent = isWaitingList ? waitingAccent : accent;
-  const cardTint = isWaitingList ? "#fff7e6" : tint;
-  const cardTintStrong = isWaitingList ? "#ffe7ba" : tintStrong;
-  const cardBorder = isWaitingList ? "#ffbb96" : border;
+  const cardTint = isWaitingList ? "#0f4c48" : tint;
+  const cardTintStrong = isWaitingList ? "#0b3330" : tintStrong;
+  const cardBorder = isWaitingList ? "#2dd4bf" : border;
+  const waitingBusLabel = a.code
+    .split(" — ")[0]
+    .replace(/^Waiting List Bus /, "WL Bus ");
   const hasMovedBooking =
-    a.bookings?.some((b) => b.movedFromBus) ?? false;
+    a.bookings?.some((b) => b.movedFromBus || b.movedFromBusCode) ?? false;
+  const hasLatePlacement =
+    a.bookings?.some(
+      (b) => b.lateBooking && (b.movedFromBus || b.movedFromBusCode),
+    ) ?? false;
+  const movedAccent = hasLatePlacement ? "#faad14" : "#ff4d4f";
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
@@ -923,73 +930,115 @@ export default function BoardCard({
     [crew, onLeaveForDate, busyTripForDate, holdForDate],
   );
 
-  const driverMembers = useMemo(
-    () =>
-      (crew?.drivers ?? []).map((d) => {
-        const leaveText = onLeaveForDate(d.leaves);
-        const onLeave = !!leaveText;
-        const busyTrip = busyTripForDate(d.assignments);
-        const busy = !!busyTrip;
-        const busyText = busyTrip
-          ? `Busy ${busyTrip.code ?? "trip"}`
-          : null;
-        const source =
-          driverSourceLabel({
-            driverProfile: { type: d.driverType },
-            provider: d.provider,
-          }) ?? undefined;
-        const color = onLeave
-          ? LEAVE_COLOR
-          : busy
-            ? BUSY_COLOR
-            : d.provider?.name
-              ? (driverProviderColors[d.provider.name] ?? DRIVER_FAILBACK)
-              : DRIVER_FAILBACK;
-        return {
-          ...d,
-          color,
-          attr: onLeave ? `On leave ${leaveText}` : source,
-          plain: [
-            d.name,
-            source,
-            d.provider?.name,
-            leaveText,
-            busyText,
-            onLeave ? "On leave" : "",
-          ]
-            .filter(Boolean)
-            .join(" "),
-          isBusy: busy || (d.assignments ? false : !!d.isBusy),
-          busy,
-          busyText,
-          onLeave,
-          disabled: onLeave || busy,
-        };
-      }),
-    [crew, driverProviderColors, onLeaveForDate, busyTripForDate],
-  );
-
   const currentGuide = guidMembers.find((g) => g.id === a.guide?.id);
-  const currentDriver = driverMembers.find((d) => d.id === a.driver?.id);
   const guideBoxColor = currentGuide?.color ?? GUIDE_FAILBACK;
-  const driverBoxColor = currentDriver?.color ?? DRIVER_FAILBACK;
+  const driverProvider = a.driver?.provider;
+  const driverProviderExternal = isExternalProvider(driverProvider);
+  const driverIsExternal = driverProviderExternal || a.provider?.isCompany === false;
+  const driverProviderCompany = driverProvider?.isCompany === true;
+  const hasProvider = Boolean(a.providerId);
+  const providerLabel =
+    a.provider?.name ??
+    (driverProviderExternal
+      ? driverProvider?.name
+      : driverProviderCompany
+        ? "Company fleet"
+        : "Unassigned");
+  const providerBoxColor =
+    a.provider?.isCompany === false
+      ? (driverProviderColors[a.provider?.name ?? ""] ?? DRIVER_FAILBACK)
+      : hasProvider || driverProviderCompany
+        ? token.colorPrimary
+        : token.colorTextSecondary;
+  const providerBorder = `${providerBoxColor}55`;
+  const providerBackground = `${providerBoxColor}14`;
+  const driverBoxColor = isExternalProvider(a.driver?.provider)
+    ? (driverProviderColors[a.driver?.provider?.name ?? ""] ?? DRIVER_FAILBACK)
+    : token.colorPrimary;
+  const driverBorder = `${driverBoxColor}55`;
+  const driverBackground = `${driverBoxColor}14`;
   const currentGuideSource = guideSourceLabel(a.guide);
   const currentDriverSource = driverSourceLabel(a.driver, a.provider);
 
   const activeBookings = a.bookings?.filter((b) => b.status !== "CANCELED") ?? [];
 
+  const providerStatus = ((): ReactNode => {
+    if (isOutsourced) {
+      return (
+        <Tag color="purple" style={{ margin: 0, fontSize: 10 }}>
+          Outsourced partner
+        </Tag>
+      );
+    }
+    const status = a.providerRequestStatus;
+    if (status === "ASSIGNED") {
+      return (
+        <Tag color="green" style={{ margin: 0, fontSize: 10 }}>
+          Confirmed by provider
+        </Tag>
+      );
+    }
+    if (status === "DECLINED" || status === "EXPIRED" || status === "CANCELLED") {
+      return (
+        <Tooltip title={status.charAt(0) + status.slice(1).toLowerCase()}>
+          <Tag color="red" style={{ margin: 0, fontSize: 10 }}>
+            Provider not available
+          </Tag>
+        </Tooltip>
+      );
+    }
+    if (status === "REQUESTED" || status === "VIEWED") {
+      const deadline = a.providerDeadline
+        ? ` Deadline ${dayjs(a.providerDeadline).format("DD MMM HH:mm")}.`
+        : "";
+      return (
+        <Tooltip title={`Waiting for the provider to confirm driver and vehicle.${deadline}`}>
+          <Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
+            Awaiting provider confirmation
+          </Tag>
+        </Tooltip>
+      );
+    }
+    if (hasProvider || driverProviderExternal) {
+      return (
+        <Tag color="blue" style={{ margin: 0, fontSize: 10 }}>
+          {status && status !== "NOT_REQUIRED"
+            ? status.replace(/_/g, " ")
+            : "Chosen at dispatch"}
+        </Tag>
+      );
+    }
+    if (status && status !== "NOT_REQUIRED") {
+      return (
+        <Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
+          {status.replace(/_/g, " ")}
+        </Tag>
+      );
+    }
+    if (driverProviderCompany || a.provider?.isCompany === true) {
+      return (
+        <Tag color="blue" style={{ margin: 0, fontSize: 10 }}>
+          Company provider
+        </Tag>
+      );
+    }
+    return (
+      <Tooltip title="An external provider is chosen when Dispatch opens at 12:00 HCM on the day before departure.">
+        <Tag color="gold" style={{ margin: 0, fontSize: 10 }}>
+          Not chosen at dispatch
+        </Tag>
+      </Tooltip>
+    );
+  })();
+
   return (
     <Card
       size="small"
+      className={isWaitingList ? "board-card-late" : undefined}
       // A card that can't accept a drop used to fail silently - the browser
       // just showed the "not allowed" cursor. Say why instead.
       title={
-        readOnly ? undefined : isWaitingList ? (
-          <Text type="secondary" style={{ fontSize: 11 }}>
-            <ClockCircleOutlined style={{ fontSize: 10 }} /> Waiting list — place
-            these guests on an open bus after 05:00
-          </Text>
-        ) : sealed ? (
+        readOnly || isWaitingList ? undefined : sealed ? (
           <Text type="secondary" style={{ fontSize: 11 }}>
             <LockOutlined style={{ fontSize: 10 }} /> Board sealed at the
             dispatch cutoff — only waiting-list bookings can be placed
@@ -1034,20 +1083,28 @@ export default function BoardCard({
         marginBottom: 12,
         borderRadius: 12,
         border: `1px solid ${
-          dragOver ? cardAccent : isWaitingList ? "#fa8c16" : cardBorder
+          dragOver ? cardAccent : isWaitingList ? "#2dd4bf" : cardBorder
         }`,
         borderLeft: `4px solid ${
-          isWaitingList ? "#fa541c" : isToday || hasMovedBooking ? "#ff4d4f" : cardAccent
+          isWaitingList
+            ? "#14b8a6"
+            : isToday
+              ? "#ff4d4f"
+              : hasMovedBooking
+                ? movedAccent
+                : cardAccent
         }`,
         background: dragOver
           ? `${cardAccent}26`
           : isWaitingList
-            ? "linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%)"
+            ? "linear-gradient(135deg, #0f4c48 0%, #0b3330 100%)"
             : cardTint,
         boxShadow: isWaitingList
-          ? "0 0 0 2px rgba(250, 140, 22, 0.22), 0 4px 14px rgba(250, 84, 28, 0.12)"
+          ? "0 0 0 2px rgba(20, 184, 166, 0.42), 0 6px 18px rgba(8, 61, 56, 0.34)"
           : hasMovedBooking
-            ? "0 0 0 2px rgba(255, 77, 79, 0.5), 0 2px 6px rgba(255, 77, 79, 0.25)"
+            ? hasLatePlacement
+              ? "0 0 0 2px rgba(250, 173, 20, 0.5), 0 2px 6px rgba(250, 173, 20, 0.25)"
+              : "0 0 0 2px rgba(255, 77, 79, 0.5), 0 2px 6px rgba(255, 77, 79, 0.25)"
             : dragOver
               ? `0 0 0 2px ${cardAccent}40`
               : `0 2px 6px ${cardAccent}22`,
@@ -1134,24 +1191,26 @@ export default function BoardCard({
           marginBottom: 10,
           padding: "8px 12px",
           background: isWaitingList
-            ? "linear-gradient(90deg, #ffd591 0%, #fff1b8 100%)"
+            ? "linear-gradient(90deg, #0f766e 0%, #115e59 100%)"
             : `linear-gradient(90deg, ${accent}38 0%, ${accent}14 100%)`,
-          border: `1px solid ${isWaitingList ? "#fa8c16" : border}`,
+          border: `1px solid ${isWaitingList ? "#2dd4bf" : border}`,
           borderRadius: 8,
           flexWrap: "wrap",
         }}
       >
         {isWaitingList && (
-          <Tag color="volcano" style={{ margin: 0, fontWeight: 700 }}>
-            LATE WAITING
-          </Tag>
+          <Tooltip title="Late booking — place on a sealed in-time bus with free seats, or handle it from the Waiting list.">
+            <Tag color="gold" style={{ margin: 0, fontWeight: 700 }}>
+              LATE
+            </Tag>
+          </Tooltip>
         )}
         <Tag
           className="board-card-code"
-          color={isWaitingList ? "orange" : color}
+          color={isWaitingList ? "cyan" : color}
           style={{ margin: 0, fontWeight: 600 }}
         >
-          {a.code}
+          {isWaitingList ? waitingBusLabel : a.code}
         </Tag>
         {a.vehicle?.plateNumber && (
           <Tag
@@ -1164,17 +1223,27 @@ export default function BoardCard({
           </Tag>
         )}
         <span
-          className="board-card-tour"
+          className={`board-card-tour${isWaitingList ? " board-card-late-tour" : ""}`}
+          title={isWaitingList ? a.tourName : undefined}
           style={{
             flex: 1,
             minWidth: 0,
-            background: isWaitingList ? "#fff7e6" : `${accent}14`,
-            borderLeft: `3px solid ${isWaitingList ? "#fa541c" : accent}`,
+            background: isWaitingList ? "rgba(0, 0, 0, 0.18)" : `${accent}14`,
+            borderLeft: `3px solid ${isWaitingList ? "#5eead4" : accent}`,
             borderRadius: 6,
             padding: "2px 10px",
           }}
         >
-          <Text strong style={{ whiteSpace: "normal", fontSize: 14 }}>
+          <Text
+            strong
+            style={{
+              display: "block",
+              fontSize: 14,
+              whiteSpace: isWaitingList ? "nowrap" : "normal",
+              overflow: isWaitingList ? "hidden" : "visible",
+              textOverflow: isWaitingList ? "ellipsis" : "clip",
+            }}
+          >
             {a.tourName}
           </Text>
         </span>
@@ -1208,7 +1277,7 @@ export default function BoardCard({
         )}
         <Tag
           className="board-card-pax"
-          color={isWaitingList ? "volcano" : color === "blue" ? "geekblue" : "magenta"}
+          color={isWaitingList ? "cyan" : color === "blue" ? "geekblue" : "magenta"}
           style={{ margin: 0 }}
         >
           {a.totalPax}/{capacity} pax
@@ -1422,65 +1491,70 @@ export default function BoardCard({
               </div>
             )}
             <div style={{ flex: "1 1 180px", minWidth: 0 }}>
-              <PersonSelect
-                label="Driver"
-                icon={<CarOutlined />}
-                boxColor={driverBoxColor}
-                currentId={a.driver?.id}
-                currentName={a.driver?.name}
-                currentAttr={currentDriverSource}
-                options={driverMembers}
-                canEdit={["PENDING", "DRAFT_ASSIGNED", "TRANSFERRED"].includes(a.status) && !!onCrewChange}
-                onChange={(id) => onCrewChange?.(a, "driverId", id)}
-              />
-              {a.driver?.id && (() => {
-                const provider = a.driver.provider ?? a.provider;
-                const external = isExternalProvider(provider);
-                if (external) {
-                  if (a.providerRequestStatus === "ASSIGNED") {
-                    return (
-                      <div style={{ marginTop: 4 }}>
-                        <Tag color="green" style={{ margin: 0, fontSize: 10 }}>
-                          Driver confirmed
-                        </Tag>
-                      </div>
-                    );
-                  }
-                  if (a.providerRequestStatus === "DECLINED" || a.providerRequestStatus === "EXPIRED" || a.providerRequestStatus === "CANCELLED") {
-                    return (
-                      <div style={{ marginTop: 4 }}>
-                        <Tag color="red" style={{ margin: 0, fontSize: 10 }}>
-                          Driver not confirmed
-                        </Tag>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div style={{ marginTop: 4 }}>
-                      <Tag color="orange" style={{ margin: 0, fontSize: 10 }}>
-                        Driver awaiting confirmation
-                      </Tag>
-                    </div>
-                  );
-                }
-                const driverType = a.driver.driverProfile?.type;
-                if (driverType === "FREELANCE") {
-                  return (
-                    <div style={{ marginTop: 4 }}>
-                      <Tag color="blue" style={{ margin: 0, fontSize: 10 }}>
-                        Driver assigned
-                      </Tag>
-                    </div>
-                  );
-                }
-                return (
-                  <div style={{ marginTop: 4 }}>
-                    <Tag color="green" style={{ margin: 0, fontSize: 10 }}>
-                      Driver confirmed
-                    </Tag>
-                  </div>
-                );
-              })()}
+              <div
+                className="board-crew-box"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  border: `1px solid ${providerBorder}`,
+                  background: providerBackground,
+                  minWidth: 0,
+                }}
+              >
+                <span style={{ color: providerBoxColor, fontSize: 14, display: "inline-flex" }}>
+                  <SafetyCertificateOutlined />
+                </span>
+                <Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                  Provider
+                </Text>
+                <MarqueeText strong fill>
+                  <span>{providerLabel}</span>
+                </MarqueeText>
+              </div>
+              <div style={{ marginTop: 4 }}>{providerStatus}</div>
+            </div>
+            <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+              <div
+                className="board-crew-box"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  border: `1px solid ${driverBorder}`,
+                  background: driverBackground,
+                  minWidth: 0,
+                }}
+              >
+                <span style={{ color: driverBoxColor, fontSize: 14, display: "inline-flex" }}>
+                  <CarOutlined />
+                </span>
+                <Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                  Driver
+                </Text>
+                <MarqueeText strong fill>
+                  <span>{a.driver?.name ?? "Unassigned"}</span>
+                  {a.driver?.name && currentDriverSource ? (
+                    <Text type="secondary" style={{ fontSize: 10, marginInlineStart: 6 }}>
+                      {currentDriverSource}
+                    </Text>
+                  ) : null}
+                </MarqueeText>
+                {a.vehicle?.plateNumber ? (
+                  <Tag style={{ margin: 0, fontSize: 10 }}>{a.vehicle.plateNumber}</Tag>
+                ) : null}
+              </div>
+              {a.driver?.id && !driverIsExternal && (
+                <div style={{ marginTop: 4 }}>
+                  <Tag color="green" style={{ margin: 0, fontSize: 10 }}>
+                    Company driver
+                  </Tag>
+                </div>
+              )}
             </div>
           </div>
         </>
@@ -1582,12 +1656,19 @@ export default function BoardCard({
               size="small"
               dataSource={a.bookings?.filter((b) => b.status !== "CANCELED") ?? []}
               renderItem={(b, i) => {
-              const fromLabel = b.movedFromBus
-                ? b.movedFromBus.code ||
-                  b.movedFromBus.vehicle?.plateNumber ||
-                  "another bus"
-                : null;
+              const fromLabel =
+                b.movedFromBus?.code ||
+                b.movedFromBusCode ||
+                b.movedFromBus?.vehicle?.plateNumber ||
+                null;
               const isMoved = !!fromLabel;
+              const isLatePlacement = Boolean(b.lateBooking && fromLabel);
+              const displayFromLabel = isLatePlacement
+                ? (fromLabel ?? "")
+                    .split(" — ")[0]
+                    .replace(/^Waiting List Bus /, "WL Bus ")
+                : fromLabel;
+              const rowMovedAccent = isLatePlacement ? "#faad14" : "#ff4d4f";
               const mapLink = mapsHref(
                 b.hotelName,
                 b.address,
@@ -1635,10 +1716,14 @@ export default function BoardCard({
                 onDrop={(e) => handleRowDrop(e, b.id)}
                 style={{
                   padding: "8px 4px",
-                  borderBottom: `1px solid ${isMoved ? "#ff4d4f" : token.colorSplit}`,
+                  borderBottom: `1px solid ${isMoved ? rowMovedAccent : token.colorSplit}`,
                   borderTop: "2px solid transparent",
                   borderRadius: 4,
-                  background: isMoved ? "rgba(255, 77, 79, 0.14)" : "transparent",
+                  background: isMoved
+                    ? isLatePlacement
+                      ? "rgba(250, 173, 20, 0.18)"
+                      : "rgba(255, 77, 79, 0.14)"
+                    : "transparent",
                   position: "relative",
                   cursor: interactive ? "grab" : "default",
                   opacity: interactive ? 1 : 0.75,
@@ -1824,8 +1909,8 @@ export default function BoardCard({
                     )}
                     {isMoved && (
                       <Tag
-                        color="red"
-                        title={`Moved from ${fromLabel}`}
+                        color={isLatePlacement ? "gold" : "red"}
+                        title={`${isLatePlacement ? "Placed from the waiting list" : "Moved from"} ${displayFromLabel}`}
                         style={{
                           margin: 0,
                           fontSize: 9,
@@ -1838,7 +1923,8 @@ export default function BoardCard({
                           whiteSpace: "nowrap",
                         }}
                       >
-                        MOVED from {fromLabel}
+                        {isLatePlacement ? "PLACED from" : "MOVED from"}{" "}
+                        {displayFromLabel}
                       </Tag>
                     )}
                   </Flex>
@@ -2021,29 +2107,7 @@ export default function BoardCard({
         )}
       </div>
 
-      {isWaitingList ? (
-        <div
-          style={{
-            marginTop: 12,
-            padding: "10px 12px",
-            borderRadius: 8,
-            background: "#fff7e6",
-            border: "1px solid #ffc069",
-          }}
-        >
-          <Flex justify="space-between" align="center" style={{ marginBottom: 4 }} wrap="wrap" gap={6}>
-            <Text strong style={{ fontSize: 12, color: "#ad4e00" }}>
-              Late waiting bus
-            </Text>
-            <Tag color="volcano" style={{ margin: 0, fontSize: 10 }}>
-              NOT DISPATCHED
-            </Tag>
-          </Flex>
-          <Text style={{ fontSize: 11, color: "#874d00", display: "block" }}>
-            Same grouping as in-time bookings (tour/date/type/slot, 12 pax cap). Place bookings on a real bus after 05:00 departure day or handle them from the Waiting list.
-          </Text>
-        </div>
-      ) : interactive && a.status === "PENDING" ? (
+      {interactive && a.status === "PENDING" ? (
         <Flex gap={8} style={{ marginTop: 12 }}>
           <Tooltip
             title={

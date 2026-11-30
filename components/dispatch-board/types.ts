@@ -12,6 +12,7 @@ export interface BookingItem {
   channel?: string | null;
   departureTime?: string | null;
   pickupReminderSentAt?: string | null;
+  confirmationEmailSentAt?: string | null;
   payment?: string | null;
   paymentMethod?: string | null;
   payLater?: boolean | null;
@@ -21,8 +22,10 @@ export interface BookingItem {
   status?: string; // Booking status: PENDING, ASSIGNED, CANCELED
   lateBooking?: boolean;
   tourType?: string | null; // PRIVATE_TOUR | GROUP_TOUR
-  // Provenance: the bus it was moved out of (keeps the red colour on the board)
+  // Provenance: the bus it was moved out of (keeps the red colour on the board).
+  // The code is kept as text because an emptied waiting-list bus is deleted.
   movedFromBus?: { code?: string; vehicle?: { plateNumber?: string } } | null;
+  movedFromBusCode?: string | null;
 }
 
 export interface PickupInfoItem {

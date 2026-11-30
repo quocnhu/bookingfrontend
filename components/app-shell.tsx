@@ -48,6 +48,7 @@ import { BRAND } from "@/lib/site";
 import { roleStatusLabel } from "@/lib/user-labels";
 import NotificationCenter from "@/components/notification-center";
 import MarqueeText from "@/components/MarqueeText";
+import HeaderClock from "@/components/header-clock";
 
 const { Header, Sider, Content } = Layout;
 
@@ -310,6 +311,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </Flex>
             <Flex align="center" gap={isNarrow ? 2 : 8} className="app-shell-header-actions">
+              {!isNarrow && <HeaderClock compact={isNarrow} />}
               <Button
                 type="text"
                 icon={isDark ? <SunOutlined /> : <MoonOutlined />}

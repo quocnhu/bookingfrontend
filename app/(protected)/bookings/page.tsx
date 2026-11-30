@@ -27,6 +27,7 @@ import {
   Typography,
 } from "antd";
 import { message } from "@/lib/antd-message";
+import dayjs from "dayjs";
 import {
   CarOutlined,
   ClockCircleOutlined,
@@ -40,6 +41,7 @@ import { useApp } from "@/lib/app-context";
 import { formatDepartureTime } from "@/lib/tour-display";
 import { centerColumns, indexColumn, PAGE_SIZE_OPTIONS, paginationChange } from "@/lib/table";
 import { isUnpaidPayPalBooking } from "@/lib/unpaid";
+import { useSystemToday } from "@/lib/use-system-today";
 import DispatchBoard from "@/components/dispatch-board";
 import PhoneInput from "@/components/phone-input";
 
@@ -99,6 +101,7 @@ const fmtDate = (d: Date | null) => (d ? new Date(d).toLocaleDateString() : "—
 
 export default function BookingsPage() {
   const { hasPermission, user } = useApp();
+  const systemToday = useSystemToday();
   const canCreateBooking = hasPermission("booking.create");
   const canUpdateBooking = hasPermission("booking.update");
   const canUpdateAssignment = hasPermission("assignment.update");
@@ -145,18 +148,13 @@ export default function BookingsPage() {
     Array<{
       key: string;
       pax: number;
-      driverId?: string;
       guideId?: string;
-      vehicleId?: string;
-      providerId?: string;
       note?: string;
     }>
   >([]);
-  const [groupCrew, setGroupCrew] = useState<{ guides: any[]; drivers: any[] }>({
+  const [groupCrew, setGroupCrew] = useState<{ guides: any[] }>({
     guides: [],
-    drivers: [],
   });
-  const [groupProviders, setGroupProviders] = useState<any[]>([]);
   const [groupSaving, setGroupSaving] = useState(false);
   const [groupOptionsLoaded, setGroupOptionsLoaded] = useState(false);
   const [newGroupEnabled, setNewGroupEnabled] = useState(false);
@@ -164,10 +162,7 @@ export default function BookingsPage() {
     Array<{
       key: string;
       pax: number;
-      driverId?: string;
       guideId?: string;
-      vehicleId?: string;
-      providerId?: string;
       note?: string;
     }>
   >([]);
@@ -190,20 +185,17 @@ export default function BookingsPage() {
 
   const loadGroupOptions = () => {
     if (groupOptionsLoaded) return;
-    Promise.all([
-      api
-        .get("/assignments/board/crew")
-        .then((r) => r.data)
-        .catch(() => ({ guides: [], drivers: [] })),
-      api
-        .get("/transportation-providers")
-        .then((r) => r.data)
-        .catch(() => []),
-    ]).then(([crew, providers]) => {
-      setGroupCrew(crew ?? { guides: [], drivers: [] });
-      setGroupProviders(Array.isArray(providers) ? providers : []);
-      setGroupOptionsLoaded(true);
-    });
+    api
+      .get("/assignments/board/crew")
+      .then((r) => r.data)
+      .then((crew) => {
+        setGroupCrew({ guides: crew?.guides ?? [] });
+        setGroupOptionsLoaded(true);
+      })
+      .catch(() => {
+        setGroupCrew({ guides: [] });
+        setGroupOptionsLoaded(true);
+      });
   };
 
   useEffect(() => {
@@ -1818,136 +1810,76 @@ extra={
               }
             >
               <Flex vertical gap={10}>
-                {newGroupBuses.map((bus, index) => {
-                  const provider = groupProviders.find(
-                    (p: any) => p.id === bus.providerId,
-                  );
-                  const vehicles = provider
-                    ? (provider.vehicles ?? [])
-                    : groupProviders.flatMap((p: any) => p.vehicles ?? []);
-                  return (
-                    <Card
-                      key={bus.key}
-                      size="small"
-                      styles={{ body: { padding: 10 } }}
+                {newGroupBuses.map((bus, index) => (
+                  <Card
+                    key={bus.key}
+                    size="small"
+                    styles={{ body: { padding: 10 } }}
+                  >
+                    <Flex
+                      justify="space-between"
+                      align="center"
+                      style={{ marginBottom: 8 }}
                     >
-                      <Flex
-                        justify="space-between"
-                        align="center"
-                        style={{ marginBottom: 8 }}
+                      <Typography.Text strong>Bus {index + 1}</Typography.Text>
+                      <Button
+                        danger
+                        type="text"
+                        size="small"
+                        disabled={newGroupBuses.length <= 1}
+                        onClick={() =>
+                          setNewGroupBuses((prev) =>
+                            prev.filter((row) => row.key !== bus.key),
+                          )
+                        }
                       >
-                        <Typography.Text strong>
-                          Bus {index + 1}
-                        </Typography.Text>
-                        <Button
-                          danger
-                          type="text"
-                          size="small"
-                          disabled={newGroupBuses.length <= 1}
-                          onClick={() =>
-                            setNewGroupBuses((prev) =>
-                              prev.filter((row) => row.key !== bus.key),
-                            )
+                        Remove
+                      </Button>
+                    </Flex>
+                    <Row gutter={[8, 8]}>
+                      <Col xs={24} sm={8}>
+                        <InputNumber
+                          min={1}
+                          max={45}
+                          value={bus.pax}
+                          onChange={(value) =>
+                            updateNewGroupBus(bus.key, {
+                              pax: Number(value ?? 1),
+                            })
                           }
-                        >
-                          Remove
-                        </Button>
-                      </Flex>
-                      <Row gutter={[8, 8]}>
-                        <Col xs={24} sm={8}>
-                          <InputNumber
-                            min={1}
-                            max={45}
-                            value={bus.pax}
-                            onChange={(value) =>
-                              updateNewGroupBus(bus.key, {
-                                pax: Number(value ?? 1),
-                              })
-                            }
-                            addonAfter="pax"
-                            style={{ width: "100%" }}
-                          />
-                        </Col>
-                        <Col xs={24} sm={8}>
-                          <Select
-                            allowClear
-                            placeholder="Driver"
-                            style={{ width: "100%" }}
-                            value={bus.driverId}
-                            onChange={(value) =>
-                              updateNewGroupBus(bus.key, { driverId: value })
-                            }
-                            options={groupCrew.drivers.map((driver: any) => ({
-                              value: driver.id,
-                              label: driver.provider?.name
-                                ? `${driver.name} · ${driver.provider.name}`
-                                : driver.name,
-                            }))}
-                          />
-                        </Col>
-                        <Col xs={24} sm={8}>
-                          <Select
-                            allowClear
-                            placeholder="Tour guide"
-                            style={{ width: "100%" }}
-                            value={bus.guideId}
-                            onChange={(value) =>
-                              updateNewGroupBus(bus.key, { guideId: value })
-                            }
-                            options={groupCrew.guides.map((guide: any) => ({
-                              value: guide.id,
-                              label: guide.name,
-                            }))}
-                          />
-                        </Col>
-                        <Col xs={24} sm={8}>
-                          <Select
-                            allowClear
-                            placeholder="Provider"
-                            style={{ width: "100%" }}
-                            value={bus.providerId}
-                            onChange={(value) =>
-                              updateNewGroupBus(bus.key, {
-                                providerId: value,
-                                vehicleId: undefined,
-                              })
-                            }
-                            options={groupProviders.map((p: any) => ({
-                              value: p.id,
-                              label: p.name,
-                            }))}
-                          />
-                        </Col>
-                        <Col xs={24} sm={8}>
-                          <Select
-                            allowClear
-                            placeholder="Vehicle"
-                            style={{ width: "100%" }}
-                            value={bus.vehicleId}
-                            onChange={(value) =>
-                              updateNewGroupBus(bus.key, { vehicleId: value })
-                            }
-                            options={vehicles.map((vehicle: any) => ({
-                              value: vehicle.id,
-                              label: `${vehicle.plateNumber} · ${vehicle.capacity} seats`,
-                            }))}
-                          />
-                        </Col>
-                        <Col xs={24} sm={8}>
-                          <Input
-                            placeholder="Note (optional)"
-                            value={bus.note}
-                            onChange={(event) =>
-                              updateNewGroupBus(bus.key, {
-                                note: event.target.value,
-                              })
-                            }
-                          />
-                        </Col>
-                      </Row>
-                    </Card>
-                  );
-                })}
+                          addonAfter="pax"
+                          style={{ width: "100%" }}
+                        />
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Select
+                          allowClear
+                          placeholder="Tour guide"
+                          style={{ width: "100%" }}
+                          value={bus.guideId}
+                          onChange={(value) =>
+                            updateNewGroupBus(bus.key, { guideId: value })
+                          }
+                          options={groupCrew.guides.map((guide: any) => ({
+                            value: guide.id,
+                            label: guide.name,
+                          }))}
+                        />
+                      </Col>
+                      <Col xs={24} sm={8}>
+                        <Input
+                          placeholder="Note (optional)"
+                          value={bus.note}
+                          onChange={(event) =>
+                            updateNewGroupBus(bus.key, {
+                              note: event.target.value,
+                            })
+                          }
+                        />
+                      </Col>
+                    </Row>
+                  </Card>
+                ))}
               </Flex>
               <Flex justify="space-between" style={{ marginTop: 10 }}>
                 <Typography.Text
@@ -2063,7 +1995,12 @@ extra={
             required
             rules={[{ required: true, message: "Start date is required" }]}
           >
-            <DatePicker style={{ width: "100%" }} />
+            <DatePicker
+              style={{ width: "100%" }}
+              disabledDate={(date) =>
+                date.isBefore(dayjs(systemToday).startOf("day"))
+              }
+            />
           </Form.Item>
           {bookingDepartureTimes.length > 0 && (
             <Form.Item
@@ -2365,134 +2302,76 @@ extra={
               />
             )}
             <Flex vertical gap={10} style={{ marginTop: 12 }}>
-              {groupBuses.map((bus, index) => {
-                const provider = groupProviders.find(
-                  (p: any) => p.id === bus.providerId,
-                );
-                const vehicles = provider
-                  ? (provider.vehicles ?? [])
-                  : groupProviders.flatMap((p: any) => p.vehicles ?? []);
-                return (
-                  <Card
-                    key={bus.key}
-                    size="small"
-                    styles={{ body: { padding: 10 } }}
+              {groupBuses.map((bus, index) => (
+                <Card
+                  key={bus.key}
+                  size="small"
+                  styles={{ body: { padding: 10 } }}
+                >
+                  <Flex
+                    justify="space-between"
+                    align="center"
+                    style={{ marginBottom: 8 }}
                   >
-                    <Flex
-                      justify="space-between"
-                      align="center"
-                      style={{ marginBottom: 8 }}
+                    <Typography.Text strong>Bus {index + 1}</Typography.Text>
+                    <Button
+                      danger
+                      type="text"
+                      size="small"
+                      disabled={groupBuses.length <= 1}
+                      onClick={() =>
+                        setGroupBuses((prev) =>
+                          prev.filter((row) => row.key !== bus.key),
+                        )
+                      }
                     >
-                      <Typography.Text strong>Bus {index + 1}</Typography.Text>
-                      <Button
-                        danger
-                        type="text"
-                        size="small"
-                        disabled={groupBuses.length <= 1}
-                        onClick={() =>
-                          setGroupBuses((prev) =>
-                            prev.filter((row) => row.key !== bus.key),
-                          )
+                      Remove
+                    </Button>
+                  </Flex>
+                  <Row gutter={[8, 8]}>
+                    <Col xs={24} sm={8}>
+                      <InputNumber
+                        min={1}
+                        max={45}
+                        value={bus.pax}
+                        onChange={(value) =>
+                          updateGroupBus(bus.key, {
+                            pax: Number(value ?? 1),
+                          })
                         }
-                      >
-                        Remove
-                      </Button>
-                    </Flex>
-                    <Row gutter={[8, 8]}>
-                      <Col xs={24} sm={8}>
-                        <InputNumber
-                          min={1}
-                          max={45}
-                          value={bus.pax}
-                          onChange={(value) =>
-                            updateGroupBus(bus.key, {
-                              pax: Number(value ?? 1),
-                            })
-                          }
-                          addonAfter="pax"
-                          style={{ width: "100%" }}
-                        />
-                      </Col>
-                      <Col xs={24} sm={8}>
-                        <Select
-                          allowClear
-                          placeholder="Driver"
-                          style={{ width: "100%" }}
-                          value={bus.driverId}
-                          onChange={(value) =>
-                            updateGroupBus(bus.key, { driverId: value })
-                          }
-                          options={groupCrew.drivers.map((driver: any) => ({
-                            value: driver.id,
-                            label: driver.provider?.name
-                              ? `${driver.name} · ${driver.provider.name}`
-                              : driver.name,
-                          }))}
-                        />
-                      </Col>
-                      <Col xs={24} sm={8}>
-                        <Select
-                          allowClear
-                          placeholder="Tour guide"
-                          style={{ width: "100%" }}
-                          value={bus.guideId}
-                          onChange={(value) =>
-                            updateGroupBus(bus.key, { guideId: value })
-                          }
-                          options={groupCrew.guides.map((guide: any) => ({
-                            value: guide.id,
-                            label: guide.name,
-                          }))}
-                        />
-                      </Col>
-                      <Col xs={24} sm={8}>
-                        <Select
-                          allowClear
-                          placeholder="Provider"
-                          style={{ width: "100%" }}
-                          value={bus.providerId}
-                          onChange={(value) =>
-                            updateGroupBus(bus.key, {
-                              providerId: value,
-                              vehicleId: undefined,
-                            })
-                          }
-                          options={groupProviders.map((p: any) => ({
-                            value: p.id,
-                            label: p.name,
-                          }))}
-                        />
-                      </Col>
-                      <Col xs={24} sm={8}>
-                        <Select
-                          allowClear
-                          placeholder="Vehicle"
-                          style={{ width: "100%" }}
-                          value={bus.vehicleId}
-                          onChange={(value) =>
-                            updateGroupBus(bus.key, { vehicleId: value })
-                          }
-                          options={vehicles.map((vehicle: any) => ({
-                            value: vehicle.id,
-                            label: `${vehicle.plateNumber} · ${vehicle.capacity} seats`,
-                          }))}
-                        />
-                      </Col>
-                      <Col xs={24} sm={8}>
-                        <Input
-                          placeholder="Note (optional)"
-                          value={bus.note}
-                          onChange={(event) =>
-                            updateGroupBus(bus.key, {
-                              note: event.target.value,
-                            })
-                          }
-                        />
-                      </Col>
-                    </Row>
-                  </Card>
-                );
-              })}
+                        addonAfter="pax"
+                        style={{ width: "100%" }}
+                      />
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Select
+                        allowClear
+                        placeholder="Tour guide"
+                        style={{ width: "100%" }}
+                        value={bus.guideId}
+                        onChange={(value) =>
+                          updateGroupBus(bus.key, { guideId: value })
+                        }
+                        options={groupCrew.guides.map((guide: any) => ({
+                          value: guide.id,
+                          label: guide.name,
+                        }))}
+                      />
+                    </Col>
+                    <Col xs={24} sm={8}>
+                      <Input
+                        placeholder="Note (optional)"
+                        value={bus.note}
+                        onChange={(event) =>
+                          updateGroupBus(bus.key, {
+                            note: event.target.value,
+                          })
+                        }
+                      />
+                    </Col>
+                  </Row>
+                </Card>
+              ))}
             </Flex>
             <Flex
               justify="space-between"

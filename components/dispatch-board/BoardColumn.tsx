@@ -47,7 +47,7 @@ function renderItems(props: {
   crew?: BoardCrew;
   onCrewChange?: (
     assignment: BoardItem,
-    field: "guideId" | "driverId",
+    field: "guideId",
     userId: string | null,
   ) => void;
   reminderModeSavingId?: string | null;
@@ -210,7 +210,7 @@ export default function BoardColumn({
   crew?: BoardCrew;
   onCrewChange?: (
     assignment: BoardItem,
-    field: "guideId" | "driverId",
+    field: "guideId",
     userId: string | null,
   ) => void;
   reminderModeSavingId?: string | null;

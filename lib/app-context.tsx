@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from './api';
 import { BRAND } from './site';
@@ -94,7 +94,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
-  const fetchProfile = async (): Promise<void> => {
+  const fetchProfile = useCallback(async (): Promise<void> => {
     try {
       const { data } = await api.get('/auth/profile');
       setUser(data);
@@ -103,20 +103,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchCompany = async (): Promise<void> => {
+  const fetchCompany = useCallback(async (): Promise<void> => {
     try {
       const { data } = await api.get('/company-profile');
       setCompany(data ?? null);
     } catch {
       setCompany(null);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
+    void fetchProfile();
+  }, [fetchProfile]);
 
   useEffect(() => {
     if (user) {
@@ -136,7 +136,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, fetchCompany]);
 
   useEffect(() => {
     if (!company || typeof document === "undefined") return;
@@ -245,7 +245,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       refreshCompany: fetchCompany,
       hasPermission,
     }),
-    [user, company, loading, theme],
+    [user, company, loading, theme, fetchProfile, fetchCompany],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

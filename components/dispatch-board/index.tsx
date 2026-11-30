@@ -12,6 +12,7 @@ import {
   Flex,
   Modal,
   Row,
+  Select,
   Space,
   Statistic,
   Switch,
@@ -151,6 +152,9 @@ export default function DispatchBoard({
   } | null>(null);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [assigningWaitingKey, setAssigningWaitingKey] = useState<string | null>(
+    null,
+  );
+  const [sendingAcceptedKey, setSendingAcceptedKey] = useState<string | null>(
     null,
   );
   const [templateTarget, setTemplateTarget] = useState<BoardItem | null>(null);
@@ -394,22 +398,21 @@ export default function DispatchBoard({
 
   const changeCrew = async (
     assignment: BoardItem,
-    field: "guideId" | "driverId",
+    field: "guideId",
     userId: string | null,
   ) => {
     if (!canUpdateAssignment) return;
     try {
       await api.put(`/assignments/${assignment.id}`, { [field]: userId });
-      const changed = field === "guideId" ? "guide" : "driver";
       message.success(
         userId
-          ? `Reassigned ${changed} for bus "${assignment.code}"`
-          : `Removed ${changed} from bus "${assignment.code}"`,
+          ? `Reassigned guide for bus "${assignment.code}"`
+          : `Removed guide from bus "${assignment.code}"`,
       );
       loadBoard(true);
       onChanged?.();
     } catch (e) {
-      message.error(getErrorMessage(e, `Failed to update ${field}`));
+      message.error(getErrorMessage(e, "Failed to update guide"));
     }
   };
 
@@ -448,39 +451,61 @@ export default function DispatchBoard({
     }
   };
 
+  const [dispatchProviderTarget, setDispatchProviderTarget] =
+    useState<BoardItem | null>(null);
+  const [dispatchProviderId, setDispatchProviderId] = useState<string>();
+  const [providerOptions, setProviderOptions] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [providerOptionsLoading, setProviderOptionsLoading] = useState(false);
+
+  const loadProviderOptions = async () => {
+    if (providerOptions.length > 0 || providerOptionsLoading) return;
+    setProviderOptionsLoading(true);
+    try {
+      const r = await api.get("/transportation-providers");
+      const list = Array.isArray(r.data) ? r.data : r.data?.data ?? [];
+      setProviderOptions(
+        list.map((p: any) => ({ id: String(p.id), name: p.name ?? "Provider" })),
+      );
+    } catch {
+      setProviderOptions([]);
+    } finally {
+      setProviderOptionsLoading(false);
+    }
+  };
+
+  const needsDispatchProvider = useCallback((assignment: BoardItem) => {
+    if (assignment.providerId) return false;
+    const driverCompany = assignment.driver?.provider?.isCompany === true;
+    return !driverCompany;
+  }, []);
+
   const dispatchAssignment = async (
     assignment: BoardItem,
-    override = false,
+    providerId?: string,
   ) => {
+    if (!providerId && needsDispatchProvider(assignment)) {
+      setDispatchProviderTarget(assignment);
+      setDispatchProviderId(undefined);
+      void loadProviderOptions();
+      return;
+    }
     setDispatchingId(assignment.id);
     try {
       await api.put(`/assignments/${assignment.id}/status`, {
         status: "DISPATCHED",
-        ...(override ? { override: true } : {}),
+        ...(providerId ? { providerId } : {}),
       });
       message.success(
         `Bus "${assignment.code}" dispatched — bookings set to ASSIGNED`,
       );
+      setDispatchProviderTarget(null);
+      setDispatchProviderId(undefined);
       loadBoard(true);
       onChanged?.();
     } catch (e) {
-      const text = getErrorMessage(e, "Failed to dispatch bus");
-      if (
-        !override &&
-        isAdmin &&
-        /not confirmed|provider has not assigned/i.test(text)
-      ) {
-        Modal.confirm({
-          title: "Dispatch anyway?",
-          content: `${text} As an administrator you can override this; a driver${
-            assignment.providerId ? " and vehicle" : ""
-          } is still required.`,
-          okText: "Override and dispatch",
-          onOk: () => dispatchAssignment(assignment, true),
-        });
-        return;
-      }
-      message.error(text);
+      message.error(getErrorMessage(e, "Failed to dispatch bus"));
     } finally {
       setDispatchingId(null);
     }
@@ -514,12 +539,30 @@ export default function DispatchBoard({
 
   const [dispatchingAll, setDispatchingAll] = useState(false);
 
-  const dispatchAllBuses = async (override = false) => {
+  const [bulkProviderTargetOpen, setBulkProviderTargetOpen] = useState(false);
+  const [bulkProviderId, setBulkProviderId] = useState<string>();
+
+  const dispatchAllBuses = async (providerIds?: Record<string, string>) => {
+    if (!providerIds) {
+      const driverless = filtered.filter(
+        (a) =>
+          (a.status === "PENDING" ||
+            a.status === "DRAFT_ASSIGNED" ||
+            a.status === "TRANSFERRED") &&
+          needsDispatchProvider(a),
+      );
+      if (driverless.length > 0) {
+        setBulkProviderTargetOpen(true);
+        setBulkProviderId(undefined);
+        void loadProviderOptions();
+        return;
+      }
+    }
     setDispatchingAll(true);
     try {
       const r = await api.post(`/assignments/board/dispatch-all`, {
         date: filterDate.format("YYYY-MM-DD"),
-        ...(override ? { override: true } : {}),
+        ...(providerIds ? { providerIds } : {}),
       });
       const dispatched = r.data?.dispatched ?? 0;
       const skipped = r.data?.skipped ?? 0;
@@ -527,6 +570,7 @@ export default function DispatchBoard({
       const skippedUnpaid = r.data?.skippedUnpaid ?? 0;
       const skippedUnconfirmed = r.data?.skippedUnconfirmed ?? 0;
       const skippedProvider = r.data?.skippedProvider ?? 0;
+      const providerRequested = r.data?.providerRequested ?? 0;
       const skipNotes = [
         skipped > 0 ? `${skipped} no guide/driver` : "",
         skippedOnLeave > 0 ? `${skippedOnLeave} crew unavailable (leave/hold/overlap)` : "",
@@ -541,8 +585,11 @@ export default function DispatchBoard({
       if (dispatched > 0) {
         message.success(
           `Dispatched ${dispatched} bus(es)` +
+            (providerRequested > 0 ? `, ${providerRequested} provider request(s) sent` : "") +
             (skipNotes ? ` — skipped: ${skipNotes}` : ""),
         );
+        setBulkProviderTargetOpen(false);
+        setBulkProviderId(undefined);
         loadBoard(true);
         onChanged?.();
       } else if (skipNotes) {
@@ -550,17 +597,10 @@ export default function DispatchBoard({
       } else {
         message.info("No buses available to dispatch");
       }
-      if (
-        !override &&
-        isAdmin &&
-        (skippedUnconfirmed > 0 || skippedProvider > 0)
-      ) {
-        Modal.confirm({
-          title: "Dispatch the remaining buses?",
-          content: `${skippedUnconfirmed} freelance guide(s) unconfirmed and ${skippedProvider} provider/vehicle issue(s). An admin override dispatches buses that still have a driver and vehicle; buses missing crew are skipped.`,
-          okText: "Override and dispatch",
-          onOk: () => dispatchAllBuses(true),
-        });
+      if (skippedUnconfirmed > 0 || skippedProvider > 0) {
+        message.warning(
+          `${skippedUnconfirmed} freelance guide(s) unconfirmed and ${skippedProvider} provider/vehicle issue(s). Confirm guides and ensure providers assign driver and vehicle before dispatching those buses.`,
+        );
       }
     } catch (e) {
       message.error(getErrorMessage(e, "Failed to dispatch all buses"));
@@ -646,6 +686,36 @@ export default function DispatchBoard({
       );
     } finally {
       setAssigningWaitingKey(null);
+    }
+  };
+
+  const sendLateAcceptedMail = async (bookingId: string) => {
+    const source = waitingItems.find((bus) =>
+      (bus.bookings ?? []).some((booking) => booking.id === bookingId),
+    );
+    if (!source) return;
+    const key = `${source.id}:${bookingId}`;
+    setSendingAcceptedKey(key);
+    try {
+      const { data } = await api.post(
+        `/bookings/${bookingId}/late-accepted-mail`,
+      );
+      if (data?.sent) {
+        message.success("Late booking acceptance email sent.");
+      } else if (data?.reason === "ALREADY_SENT") {
+        message.info("Acceptance email was already sent for this booking.");
+      } else {
+        message.warning(
+          `Email not sent: ${String(data?.reason ?? "unknown").replace(/_/g, " ")}`,
+        );
+      }
+      await loadBoard(true);
+    } catch (error) {
+      message.error(
+        getErrorMessage(error, "Could not send the acceptance email"),
+      );
+    } finally {
+      setSendingAcceptedKey(null);
     }
   };
 
@@ -763,10 +833,21 @@ export default function DispatchBoard({
         const start = dayjs(a.startDate).add(7, "hour").startOf("day");
         return start.isSame(filterDate.startOf("day"));
       });
-      console.log('[DispatchBoard] Filtered:', result.map(a => ({ code: a.code, startDate: a.startDate, filterDate: filterDate.format('YYYY-MM-DD') })));
       return result;
     },
     [boardData, filterDate],
+  );
+
+  const dispatchableDriverlessBuses = useMemo(
+    () =>
+      filtered.filter(
+        (a) =>
+          (a.status === "PENDING" ||
+            a.status === "DRAFT_ASSIGNED" ||
+            a.status === "TRANSFERRED") &&
+          needsDispatchProvider(a),
+      ),
+    [filtered, providerOptions.length],
   );
 
   const waitingItems = useMemo(
@@ -774,28 +855,38 @@ export default function DispatchBoard({
     [filtered],
   );
   const realItems = useMemo(
-    () => filtered.filter((a) => a.status !== "WAITING_LIST"),
+    () => filtered.filter((a) => a.status !== "WAITING_LIST").sort(sortByDate),
     [filtered],
   );
-  const normalItems = useMemo(
-    () => [...realItems, ...waitingItems].sort(sortByDate),
-    [realItems, waitingItems],
-  );
   const groupItems = useMemo(
-    () => normalItems.filter((a) => a.tourType === "GROUP_TOUR").sort(sortByDate),
-    [normalItems],
+    () => realItems.filter((a) => a.tourType === "GROUP_TOUR"),
+    [realItems],
   );
   const privateItems = useMemo(
-    () =>
-      normalItems.filter((a) => a.tourType === "PRIVATE_TOUR").sort(sortByDate),
-    [normalItems],
+    () => realItems.filter((a) => a.tourType === "PRIVATE_TOUR"),
+    [realItems],
   );
   const otherItems = useMemo(
     () =>
-      normalItems
-        .filter((a) => a.tourType !== "GROUP_TOUR" && a.tourType !== "PRIVATE_TOUR")
-        .sort(sortByDate),
-    [normalItems],
+      realItems.filter(
+        (a) => a.tourType !== "GROUP_TOUR" && a.tourType !== "PRIVATE_TOUR",
+      ),
+    [realItems],
+  );
+  const lateGroupItems = useMemo(
+    () => waitingItems.filter((a) => a.tourType === "GROUP_TOUR"),
+    [waitingItems],
+  );
+  const latePrivateItems = useMemo(
+    () => waitingItems.filter((a) => a.tourType === "PRIVATE_TOUR"),
+    [waitingItems],
+  );
+  const lateOtherItems = useMemo(
+    () =>
+      waitingItems.filter(
+        (a) => a.tourType !== "GROUP_TOUR" && a.tourType !== "PRIVATE_TOUR",
+      ),
+    [waitingItems],
   );
 
   const bookingDates = useMemo(() => {
@@ -827,8 +918,18 @@ export default function DispatchBoard({
       other: otherItems.length,
       waiting: waitingItems.length,
       total: realItems.length,
+      lateGroup: lateGroupItems.length,
+      latePrivate: latePrivateItems.length,
     }),
-    [realItems, groupItems, privateItems, otherItems, waitingItems],
+    [
+      realItems,
+      groupItems,
+      privateItems,
+      otherItems,
+      waitingItems,
+      lateGroupItems,
+      latePrivateItems,
+    ],
   );
 
   const renderDateCell: NonNullable<DatePickerProps["cellRender"]> = (
@@ -860,6 +961,84 @@ export default function DispatchBoard({
       </div>
     );
   };
+
+  const dispatchProviderModal = (
+    <Modal
+      open={!!dispatchProviderTarget}
+      title="Choose provider for dispatch"
+      okText="Dispatch bus"
+      okButtonProps={{
+        disabled: !dispatchProviderId,
+        loading: !!dispatchingId,
+      }}
+      onCancel={() => {
+        if (dispatchingId) return;
+        setDispatchProviderTarget(null);
+        setDispatchProviderId(undefined);
+      }}
+      onOk={() => {
+        if (dispatchProviderTarget && dispatchProviderId) {
+          void dispatchAssignment(dispatchProviderTarget, dispatchProviderId);
+        }
+      }}
+    >
+      <Space direction="vertical" size={12} style={{ width: "100%" }}>
+        <Text type="secondary">
+          {dispatchProviderTarget
+            ? `Bus "${dispatchProviderTarget.code}" has no company driver. Choose an external provider before dispatch.`
+            : "Choose an external provider before dispatch."}
+        </Text>
+        <Select
+          showSearch
+          optionFilterProp="label"
+          placeholder="Select provider"
+          loading={providerOptionsLoading}
+          value={dispatchProviderId}
+          onChange={setDispatchProviderId}
+          options={providerOptions.map((p) => ({ value: p.id, label: p.name }))}
+          style={{ width: "100%" }}
+        />
+      </Space>
+    </Modal>
+  );
+
+  const bulkDispatchProviderModal = (
+    <Modal
+      open={bulkProviderTargetOpen}
+      title="Choose provider for driverless buses"
+      okText="Dispatch all"
+      okButtonProps={{ disabled: !bulkProviderId, loading: dispatchingAll }}
+      onCancel={() => {
+        if (dispatchingAll) return;
+        setBulkProviderTargetOpen(false);
+        setBulkProviderId(undefined);
+      }}
+      onOk={() => {
+        if (!bulkProviderId) return;
+        const providerIds = Object.fromEntries(
+          dispatchableDriverlessBuses.map((a) => [a.id, bulkProviderId]),
+        );
+        void dispatchAllBuses(providerIds);
+      }}
+    >
+      <Space direction="vertical" size={12} style={{ width: "100%" }}>
+        <Text type="secondary">
+          {dispatchableDriverlessBuses.length} bus(es) have no company driver.
+          Select one external provider to dispatch them to.
+        </Text>
+        <Select
+          showSearch
+          optionFilterProp="label"
+          placeholder="Select provider"
+          loading={providerOptionsLoading}
+          value={bulkProviderId}
+          onChange={setBulkProviderId}
+          options={providerOptions.map((p) => ({ value: p.id, label: p.name }))}
+          style={{ width: "100%" }}
+        />
+      </Space>
+    </Modal>
+  );
 
   const scheduleSettings = (
     <>
@@ -1043,6 +1222,35 @@ export default function DispatchBoard({
             )}
     </>
   );
+
+  const columnProps = {
+    today,
+    confirmingId,
+    dispatchingId,
+    recallingId,
+    canConfirm: canUpdateAssignment,
+    recallCutoff,
+    dispatchOpenTime: sealInfo?.openTime ?? "12:00",
+    dispatchCutoffTime: sealInfo?.cutoffTime ?? "21:00",
+    sealed: sealInfo?.sealed,
+    groupByDeparture: true,
+    onConfirm: confirmTour,
+    onDispatch: dispatchAssignment,
+    onRecall,
+    onMoveBooking: moveBooking,
+    onVerify: openVerify,
+    onReject: openReject,
+    onAdditions: setAdditionsTarget,
+    onTemplate: setTemplateTarget,
+    onPartnerHandoff: setPartnerTarget,
+    onPartnerReturn: setPartnerReturnTarget,
+    crew,
+    onCrewChange: canUpdateAssignment ? changeCrew : undefined,
+    reminderModeSavingId,
+    reminderSendingId,
+    onReminderModeChange: changeReminderMode,
+    onSendReminder: sendPickupReminder,
+  };
 
   return (
     <Drawer
@@ -1294,7 +1502,7 @@ export default function DispatchBoard({
                     Crew availability
                   </Button>
                   {canUpdateAssignment && (
-                    <Tooltip title="Fill missing crew, send guide/provider requests for tomorrow's departures. Does not dispatch; works all day.">
+                    <Tooltip title="Fill missing crew and send guide/provider confirmations for tomorrow's departures within the 12:00–cutoff dispatch window. Does not dispatch buses.">
                       <Button
                         icon={<ThunderboltOutlined />}
                         loading={preparing}
@@ -1310,7 +1518,7 @@ export default function DispatchBoard({
                       type="primary"
                       icon={<SendOutlined />}
                       loading={dispatchingAll}
-                      onClick={() => dispatchAllBuses()}
+                      onClick={() => void dispatchAllBuses()}
                       style={{ borderRadius: 10 }}
                     >
                       Dispatch all
@@ -1329,7 +1537,7 @@ export default function DispatchBoard({
                 showIcon
                 style={{ marginTop: 12, borderRadius: 12 }}
                 message={`Board sealed at ${sealInfo.cutoffTime}`}
-                description={`New bookings for this date are on the waiting list. You can still change crew/vehicle and recall until the 06:00 cutoff; place late bookings from 05:00 on the departure day.`}
+                description={`New bookings for this date are on the waiting list. You can still change crew/vehicle and recall until the 06:00 cutoff; place late bookings on an in-time bus with free seats, even after the seal.`}
                 action={
                   <Button
                     size="small"
@@ -1348,96 +1556,67 @@ export default function DispatchBoard({
             styles={{ body: { padding: 18 } }}
           >
             <Row gutter={[20, 20]}>
-<BoardColumn
+              <BoardColumn
                 meta={TYPE_META.GROUP_TOUR}
                 items={groupItems}
-                today={today}
-                confirmingId={confirmingId}
-                dispatchingId={dispatchingId}
-                recallingId={recallingId}
-                canConfirm={canUpdateAssignment}
-                recallCutoff={recallCutoff}
-                dispatchOpenTime={sealInfo?.openTime ?? "12:00"}
-                dispatchCutoffTime={sealInfo?.cutoffTime ?? "21:00"}
-                sealed={sealInfo?.sealed}
-                groupByDeparture
-                onConfirm={confirmTour}
-                onDispatch={dispatchAssignment}
-                onRecall={onRecall}
-                onMoveBooking={moveBooking}
-                onVerify={openVerify}
-                onReject={openReject}
-                onAdditions={setAdditionsTarget}
-                onTemplate={setTemplateTarget}
-                onPartnerHandoff={setPartnerTarget}
-                onPartnerReturn={setPartnerReturnTarget}
-                crew={crew}
-                onCrewChange={canUpdateAssignment ? changeCrew : undefined}
-                reminderModeSavingId={reminderModeSavingId}
-                reminderSendingId={reminderSendingId}
-                onReminderModeChange={changeReminderMode}
-                onSendReminder={sendPickupReminder}
+                {...columnProps}
               />
               <BoardColumn
                 meta={TYPE_META.PRIVATE_TOUR}
                 items={privateItems}
-                today={today}
-                confirmingId={confirmingId}
-                dispatchingId={dispatchingId}
-                recallingId={recallingId}
-                canConfirm={canUpdateAssignment}
-                recallCutoff={recallCutoff}
-                dispatchOpenTime={sealInfo?.openTime ?? "12:00"}
-                dispatchCutoffTime={sealInfo?.cutoffTime ?? "21:00"}
-                sealed={sealInfo?.sealed}
-                groupByDeparture
-                onConfirm={confirmTour}
-                onDispatch={dispatchAssignment}
-                onRecall={onRecall}
-                onMoveBooking={moveBooking}
-                onVerify={openVerify}
-                onReject={openReject}
-                onAdditions={setAdditionsTarget}
-                onTemplate={setTemplateTarget}
-                onPartnerHandoff={setPartnerTarget}
-                onPartnerReturn={setPartnerReturnTarget}
-                crew={crew}
-                onCrewChange={canUpdateAssignment ? changeCrew : undefined}
-                reminderModeSavingId={reminderModeSavingId}
-                reminderSendingId={reminderSendingId}
-                onReminderModeChange={changeReminderMode}
-                onSendReminder={sendPickupReminder}
+                {...columnProps}
               />
               {otherItems.length > 0 && (
                 <BoardColumn
                   meta={TYPE_META.OTHER}
                   items={otherItems}
-                  today={today}
-                  confirmingId={confirmingId}
-                  dispatchingId={dispatchingId}
-                  recallingId={recallingId}
-                  canConfirm={canUpdateAssignment}
-                  recallCutoff={recallCutoff}
-                  dispatchOpenTime={sealInfo?.openTime ?? "12:00"}
-                  dispatchCutoffTime={sealInfo?.cutoffTime ?? "21:00"}
-                  sealed={sealInfo?.sealed}
-                  groupByDeparture
-                  onConfirm={confirmTour}
-                  onDispatch={dispatchAssignment}
-                  onRecall={onRecall}
-                  onMoveBooking={moveBooking}
-                  onVerify={openVerify}
-                  onReject={openReject}
-                  onAdditions={setAdditionsTarget}
-                  onTemplate={setTemplateTarget}
-                  onPartnerHandoff={setPartnerTarget}
-                  onPartnerReturn={setPartnerReturnTarget}
-                  crew={crew}
-                  onCrewChange={canUpdateAssignment ? changeCrew : undefined}
-                  reminderModeSavingId={reminderModeSavingId}
-                  reminderSendingId={reminderSendingId}
-                  onReminderModeChange={changeReminderMode}
-                  onSendReminder={sendPickupReminder}
+                  {...columnProps}
+                />
+              )}
+            </Row>
+          </Card>
+
+          <Card
+            className="dispatch-board-late-section"
+            size="small"
+            style={{
+              borderRadius: 14,
+              marginTop: 16,
+              borderColor: token.colorWarning,
+            }}
+            title={
+              <Flex wrap gap={8} align="center" justify="space-between">
+                <Space wrap size={8} align="center">
+                  <Tag color="orange" style={{ margin: 0 }}>
+                    Late bookings
+                  </Tag>
+                  <Text strong>Waiting list — same grouping as in-time buses</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    Tour / date / type / slot, 12 pax cap. Place on a sealed
+                    in-time bus with free seats.
+                  </Text>
+                </Space>
+                <Tag style={{ margin: 0 }}>{waitingItems.length} waiting</Tag>
+              </Flex>
+            }
+            styles={{ body: { padding: 18 } }}
+          >
+            <Row gutter={[20, 20]}>
+              <BoardColumn
+                meta={TYPE_META.GROUP_TOUR}
+                items={lateGroupItems}
+                {...columnProps}
+              />
+              <BoardColumn
+                meta={TYPE_META.PRIVATE_TOUR}
+                items={latePrivateItems}
+                {...columnProps}
+              />
+              {lateOtherItems.length > 0 && (
+                <BoardColumn
+                  meta={TYPE_META.OTHER}
+                  items={lateOtherItems}
+                  {...columnProps}
                 />
               )}
             </Row>
@@ -1588,8 +1767,12 @@ export default function DispatchBoard({
         boardItems={realItems}
         onAssign={assignWaitingBooking}
         assigningKey={assigningWaitingKey}
+        onSendAccepted={sendLateAcceptedMail}
+        sendingKey={sendingAcceptedKey}
         sealed={sealInfo?.sealed}
       />
+      {dispatchProviderModal}
+      {bulkDispatchProviderModal}
     </Drawer>
   );
 }

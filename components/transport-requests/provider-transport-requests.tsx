@@ -485,13 +485,14 @@ export default function ProviderTransportRequests() {
         }
       >
         <Text type="secondary">
-          The travel agent suggests one available driver and vehicle per request.
-          Manual: you choose. Suggest: the suggested pick is pre-filled and you
-          can accept or swap it. Fully automatic: requests are assigned
-          immediately with the suggested pick. Assign before {autoDispatchCutoffTime} the day
-          before — you will get a reminder 3 hours before the deadline, and an
-          unassigned route may be given to another provider. Travel-agent
-          changes lock at {recallCutoffTime} on the departure day.
+          The travel agent dispatches the bus to your provider. You confirm the
+          driver and vehicle here. Manual: you choose. Suggest: the suggested
+          pick is pre-filled and you can accept or swap it. Fully automatic:
+          requests are assigned immediately with the suggested pick. Assign
+          before {autoDispatchCutoffTime} the day before — you will get a
+          reminder 3 hours before the deadline, and an unassigned route may be
+          given to another provider. Travel-agent changes lock at{" "}
+          {recallCutoffTime} on the departure day.
         </Text>
       </Card>
 

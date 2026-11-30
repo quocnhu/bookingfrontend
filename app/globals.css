@@ -146,6 +146,37 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 .board-bk-grid {
   min-width: 420px;
 }
+
+.board-card-late {
+  color: #ecfeff !important;
+}
+.board-card-late .ant-card-head {
+  background: rgba(15, 94, 89, 0.5) !important;
+  border-bottom-color: #2dd4bf !important;
+  color: #ccfbf1 !important;
+}
+.board-card-late .ant-card-head-title,
+.board-card-late .ant-typography,
+.board-card-late .board-card-crew,
+.board-card-late .board-booking-table,
+.board-card-late .ant-list-item-meta-title,
+.board-card-late .ant-list-item-meta-description {
+  color: #ecfeff !important;
+}
+.board-card-late .ant-typography-secondary,
+.board-card-late .board-bk-field::before {
+  color: #99f6e4 !important;
+}
+.board-card-late .board-bk-row {
+  border-bottom-color: rgba(153, 246, 228, 0.18) !important;
+}
+.board-card-late-tour {
+  max-width: 100%;
+}
+.board-card-late-tour .ant-typography {
+  line-height: 1.3;
+}
+
 .assignment-readiness-mobile,
 .dispatch-board-mode-label,
 .provider-requests-mobile-list {
@@ -330,6 +361,9 @@ html.dark ::-webkit-scrollbar-thumb:hover {
     white-space: normal !important;
     overflow: visible !important;
     text-overflow: clip !important;
+  }
+  .dispatch-board-late-section .ant-card-body {
+    padding: 10px !important;
   }
   .dispatch-board-schedule {
     width: 100%;
@@ -919,5 +953,47 @@ html.dark .ant-table-tbody > tr.prov-tint-7:hover > td { background: rgba(160, 2
   }
   100% {
     transform: translateX(0);
+  }
+}
+
+.marquee-text {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.marquee-text-track {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.marquee-text-item {
+  flex: none;
+  white-space: nowrap;
+  padding-right: 32px;
+}
+
+.marquee-text-active .marquee-text-track {
+  animation: tour-name-marquee 18s linear infinite;
+}
+
+.marquee-text:hover .marquee-text-track {
+  animation-play-state: paused;
+}
+
+@keyframes tour-name-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-text-active .marquee-text-track {
+    animation: none;
   }
 }

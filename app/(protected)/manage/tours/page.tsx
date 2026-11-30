@@ -40,6 +40,7 @@ import GalleryManager, { type GalleryImage } from "@/components/gallery-manager"
 import TourCategoryManager, {
   type AdminTourCategory,
 } from "@/components/tour-category-manager";
+import MarqueeText from "@/components/marquee-text";
 
 const MAX_PRIVATE_PRICE_ROWS = 45;
 
@@ -710,6 +711,7 @@ export default function ToursPage() {
       key: "name",
       width: 360,
       ellipsis: { showTitle: true },
+      render: (name: string, r: Tour) => <MarqueeText text={name ?? r.name} />,
       onFilter: (v: any, r: Tour) => (r.name ?? "").toLowerCase().includes(String(v).toLowerCase()),
     },
     {

@@ -17,6 +17,7 @@ import {
   ClockCircleOutlined,
   ExclamationCircleOutlined,
   LoginOutlined,
+  MailOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -40,6 +41,8 @@ export default function WaitingListDrawer({
   boardItems,
   onAssign,
   assigningKey,
+  onSendAccepted,
+  sendingKey,
   sealed,
 }: {
   open: boolean;
@@ -48,6 +51,8 @@ export default function WaitingListDrawer({
   boardItems: BoardItem[];
   onAssign: (bookingId: string, toAssignmentId: string) => void;
   assigningKey?: string | null;
+  onSendAccepted: (bookingId: string) => Promise<void> | void;
+  sendingKey?: string | null;
   sealed?: boolean;
 }) {
   const [targets, setTargets] = useState<Record<string, string | undefined>>(
@@ -102,7 +107,7 @@ export default function WaitingListDrawer({
             ? "The board is sealed. Only waiting-list bookings can be placed."
             : "These are late bookings held after the dispatch cutoff."
         }
-        description="Place them on an open bus from 05:00 on the departure day. The customer confirmation mail is sent automatically once the booking reaches a real bus."
+        description="Use the acceptance mail to confirm a late guest, or assign the booking to an in-time bus with free seats — even after the 21:00 seal. Placed bookings are marked as moved and notify both ends."
       />
 
       {items.length === 0 ? (
@@ -215,6 +220,24 @@ export default function WaitingListDrawer({
                             </Text>
                           </Space>
                         </Flex>
+                        <Space wrap style={{ width: "100%", marginTop: 8 }}>
+                          <Button
+                            size="small"
+                            icon={<MailOutlined />}
+                            loading={sendingKey === key}
+                            disabled={Boolean(booking.confirmationEmailSentAt)}
+                            onClick={() => onSendAccepted(booking.id)}
+                          >
+                            {booking.confirmationEmailSentAt
+                              ? "Acceptance mail sent"
+                              : "Send acceptance mail"}
+                          </Button>
+                          {booking.confirmationEmailSentAt && (
+                            <Tag color="green" style={{ margin: 0 }}>
+                              Acceptance sent
+                            </Tag>
+                          )}
+                        </Space>
                         {noFit ? (
                           <div
                             style={{
@@ -237,7 +260,7 @@ export default function WaitingListDrawer({
                                     fontSize: 12,
                                   }}
                                 >
-                                  No open bus fits this booking
+                                  No in-time bus fits this booking
                                 </div>
                                 <div
                                   style={{
@@ -246,8 +269,8 @@ export default function WaitingListDrawer({
                                     marginTop: 4,
                                   }}
                                 >
-                                  Create an open bus for this tour/date or free a
-                                  seat, then reopen this list.
+                                  Create a matching in-time bus for this date or
+                                  free a seat, then reopen this list.
                                 </div>
                               </div>
                             </Flex>
@@ -257,7 +280,7 @@ export default function WaitingListDrawer({
                             <Select
                               size="small"
                               style={{ flex: 1 }}
-                              placeholder="Select an open bus"
+                              placeholder="Select an in-time bus"
                               value={targets[key]}
                               onChange={(value) =>
                                 setTargets((prev) => ({ ...prev, [key]: value }))

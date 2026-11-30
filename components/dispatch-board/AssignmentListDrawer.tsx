@@ -227,7 +227,7 @@ function evaluate(
       providerStatus === "CANCELLED" ||
       providerStatus === "NOT_REQUIRED");
 
-  if (waiting) orange.push("Waiting list — place after 05:00");
+  if (waiting) orange.push("Waiting list — place on an in-time bus");
 
   const unpaidBookings = (item.bookings ?? []).filter((booking) =>
     isUnpaidPayPalBooking(booking),
@@ -292,7 +292,7 @@ function evaluate(
         red.push("Provider request cancelled");
         providerIssue = true;
       } else if (providerStatus === "NOT_REQUIRED") {
-        red.push("Provider request not sent");
+        red.push("Provider not chosen at Dispatch");
         providerIssue = true;
       } else if (providerAwaiting) {
         const deadline = item.providerDeadline
@@ -305,7 +305,7 @@ function evaluate(
           orange.push(`Provider deadline ${deadline.format("HH:mm")}`);
           providerIssue = true;
         } else {
-          info.push("Awaiting provider");
+          info.push("Provider not confirmed");
         }
       }
     }
@@ -676,9 +676,43 @@ export default function AssignmentListDrawer({
       },
     },
     {
+      title: "Provider",
+      key: "provider",
+      width: 150,
+      render: (_, row) => {
+        const item = row.item;
+        const external =
+          !!item.providerId && item.provider?.isCompany === false;
+        const status = item.providerRequestStatus ?? "NOT_REQUIRED";
+        const meta = PROVIDER_STATUS_META[status];
+        return (
+          <Space direction="vertical" size={1}>
+            <Text style={{ fontSize: 12 }}>
+              {providerSourceLabel(item.provider)}
+            </Text>
+            {external ? (
+              meta && (
+                <Tag color={meta.color} style={{ margin: 0, fontSize: 11 }}>
+                  {status === "NOT_REQUIRED"
+                    ? "Provider not chosen at Dispatch"
+                    : status === "ASSIGNED"
+                      ? "Confirmed by provider"
+                      : "Provider not confirmed"}
+                </Tag>
+              )
+            ) : (
+              <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>
+                Company fleet
+              </Tag>
+            )}
+          </Space>
+        );
+      },
+    },
+    {
       title: "Driver",
       key: "driver",
-      width: 135,
+      width: 155,
       render: (_, row) => {
         const item = row.item;
         if (isOutsourced(item)) {
@@ -689,12 +723,17 @@ export default function AssignmentListDrawer({
             !!item.providerId && item.provider?.isCompany === false;
           const status = item.providerRequestStatus ?? "NOT_REQUIRED";
           if (external && (status === "REQUESTED" || status === "VIEWED")) {
-            return <Tag color="orange">Provider to assign</Tag>;
+            return <Tag color="orange">Provider not confirmed</Tag>;
+          }
+          if (external && status === "NOT_REQUIRED") {
+            return <Tag color="gold">Provider not chosen at Dispatch</Tag>;
           }
           return <Tag color="red">Missing</Tag>;
         }
         const leave = findLeave(leaves, item, item.driver.id);
         const source = driverSourceLabel(item.driver, item.provider);
+        const externalDriver =
+          !!item.providerId && item.provider?.isCompany === false;
         return (
           <Space size={4} wrap>
             <Text style={{ fontSize: 12 }}>{item.driver.name}</Text>
@@ -702,6 +741,16 @@ export default function AssignmentListDrawer({
               <Text type="secondary" style={{ fontSize: 11 }}>
                 {source}
               </Text>
+            )}
+            {externalDriver && (
+              <Tag
+                color={item.providerRequestStatus === "ASSIGNED" ? "green" : "orange"}
+                style={{ margin: 0, fontSize: 11 }}
+              >
+                {item.providerRequestStatus === "ASSIGNED"
+                  ? "Confirmed by provider"
+                  : "Provider not confirmed"}
+              </Tag>
             )}
             {leave && (
               <Tooltip
@@ -738,30 +787,6 @@ export default function AssignmentListDrawer({
             —
           </Text>
         ),
-    },
-    {
-      title: "Provider",
-      key: "provider",
-      width: 140,
-      render: (_, row) => {
-        const item = row.item;
-        const external =
-          !!item.providerId && item.provider?.isCompany === false;
-        const status = item.providerRequestStatus ?? "NOT_REQUIRED";
-        const meta = PROVIDER_STATUS_META[status];
-        return (
-          <Space direction="vertical" size={1}>
-            <Text style={{ fontSize: 12 }}>
-              {providerSourceLabel(item.provider)}
-            </Text>
-            {external && meta && (
-              <Tag color={meta.color} style={{ margin: 0, fontSize: 11 }}>
-                {meta.label}
-              </Tag>
-            )}
-          </Space>
-        );
-      },
     },
     {
       title: "Status",
@@ -853,7 +878,7 @@ export default function AssignmentListDrawer({
           showIcon
           style={{ marginBottom: 12, borderRadius: 12 }}
           message={`Board sealed at ${seal.cutoffTime}`}
-          description={`New bookings go to the waiting list. Place late bookings on a real bus after 05:00; crew and vehicle changes stay open until the ${seal?.recallCutoffTime ?? "06:00"} cutoff.`}
+          description={`New bookings go to the waiting list. Place late bookings on a sealed in-time bus with free seats; crew and vehicle changes stay open until the ${seal?.recallCutoffTime ?? "06:00"} cutoff.`}
         />
       )}
 
@@ -1086,13 +1111,36 @@ export default function AssignmentListDrawer({
                   ),
                 )}
                 {field(
+                  "Provider",
+                  <Space size={4} wrap>
+                    <Text style={{ fontSize: 12 }}>
+                      {providerSourceLabel(item.provider)}
+                    </Text>
+                    {externalProvider ? (
+                      providerMeta && (
+                        <Tag color={providerMeta.color} style={{ margin: 0, fontSize: 11 }}>
+                          {providerStatus === "NOT_REQUIRED"
+                            ? "Provider not chosen at Dispatch"
+                            : providerStatus === "ASSIGNED"
+                              ? "Confirmed by provider"
+                              : "Provider not confirmed"}
+                        </Tag>
+                      )
+                    ) : (
+                      <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>Company fleet</Tag>
+                    )}
+                  </Space>,
+                )}
+                {field(
                   "Driver",
                   outsourced ? (
                     <Text type="secondary" style={{ fontSize: 12 }}>Partner</Text>
                   ) : !item.driver?.name ? (
                     externalProvider &&
                     (providerStatus === "REQUESTED" || providerStatus === "VIEWED") ? (
-                      <Tag color="orange" style={{ margin: 0 }}>Provider to assign</Tag>
+                      <Tag color="orange" style={{ margin: 0 }}>Provider not confirmed</Tag>
+                    ) : externalProvider && providerStatus === "NOT_REQUIRED" ? (
+                      <Tag color="gold" style={{ margin: 0 }}>Provider not chosen at Dispatch</Tag>
                     ) : (
                       <Tag color="red" style={{ margin: 0 }}>Missing</Tag>
                     )
@@ -1104,6 +1152,11 @@ export default function AssignmentListDrawer({
                           {driverSourceLabel(item.driver, item.provider)}
                         </Text>
                       )}
+                      {externalProvider && (
+                        <Tag color={providerStatus === "ASSIGNED" ? "green" : "orange"} style={{ margin: 0, fontSize: 11 }}>
+                          {providerStatus === "ASSIGNED" ? "Confirmed by provider" : "Provider not confirmed"}
+                        </Tag>
+                      )}
                     </Space>
                   ),
                 )}
@@ -1113,19 +1166,6 @@ export default function AssignmentListDrawer({
                     {item.vehicle?.plateNumber ?? "—"}
                     {item.vehicle?.capacity ? ` · ${item.vehicle.capacity} seats` : ""}
                   </Text>,
-                )}
-                {field(
-                  "Provider",
-                  <Space size={4} wrap>
-                    <Text style={{ fontSize: 12 }}>
-                      {providerSourceLabel(item.provider)}
-                    </Text>
-                    {externalProvider && providerMeta && (
-                      <Tag color={providerMeta.color} style={{ margin: 0, fontSize: 11 }}>
-                        {providerMeta.label}
-                      </Tag>
-                    )}
-                  </Space>,
                 )}
                 <div style={{ marginTop: 6 }}>
                   <Flex wrap gap={4}>

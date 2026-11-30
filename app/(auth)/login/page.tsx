@@ -42,15 +42,18 @@ function LoginContent() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
 
+  const search = searchParams.toString();
+  const googleError = searchParams.get("error") === "google";
+
   useEffect(() => {
-    if (searchParams.get("error") === "google") {
+    if (googleError) {
       message.error("Google sign-in failed");
       return;
     }
-    if (searchParams.size > 0) {
-      refreshProfile();
+    if (search) {
+      void refreshProfile();
     }
-  }, [searchParams, refreshProfile]);
+  }, [googleError, search, refreshProfile]);
 
   useEffect(() => {
     if (user) {

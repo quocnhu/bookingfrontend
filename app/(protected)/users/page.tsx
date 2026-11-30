@@ -437,6 +437,11 @@ export default function UsersPage() {
     }
   };
 
+  const openAddUserModal = () => {
+    userForm.resetFields();
+    setUserModalOpen(true);
+  };
+
   const saveUser = async () => {
     const values = await userForm.validateFields();
     setSavingUser(true);
@@ -1072,7 +1077,7 @@ export default function UsersPage() {
                       <Button
                         type="primary"
                         icon={<PlusOutlined />}
-                        onClick={() => setUserModalOpen(true)}
+                        onClick={openAddUserModal}
                       >
                         Add User
                       </Button>
@@ -1170,6 +1175,7 @@ export default function UsersPage() {
         title="Add User"
         open={userModalOpen}
         onCancel={() => setUserModalOpen(false)}
+        afterClose={() => userForm.resetFields()}
         onOk={saveUser}
         confirmLoading={savingUser}
       >

@@ -98,6 +98,7 @@ interface Trip {
     email?: string;
     guideProfile?: { type?: "OFFICIAL" | "FREELANCE" } | null;
   } | null;
+  provider?: { id: string; name: string; isCompany?: boolean } | null;
   bookings: GuideBooking[];
   itinerary?: any[];
   totalPax?: number;
@@ -578,26 +579,55 @@ export default function RoleTripsPage({
     {
       title: "Crew",
       key: "crew",
-      render: (_: unknown, a: Trip) => (
-        <Flex vertical gap={2}>
-          <Flex align="center" gap={4} wrap>
-            <Typography.Text style={{ fontSize: 12, whiteSpace: "nowrap" }}>
-              <UserOutlined /> {a.guide?.name ?? "—"}
-            </Typography.Text>
-            {mode === "guide" && guideConfirmationTag(a) && (
-              <Tag
-                color={guideConfirmationTag(a)?.color}
-                style={{ margin: 0, fontSize: 10 }}
-              >
-                {guideConfirmationTag(a)?.label}
-              </Tag>
+      render: (_: unknown, a: Trip) => {
+        const externalProvider = !!a.provider && a.provider.isCompany === false;
+        return (
+          <Flex vertical gap={2}>
+            {mode === "driver" && (
+              <Flex vertical gap={2} style={{ marginBottom: 2 }}>
+                <Typography.Text style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                  Provider: {a.provider?.name ?? "Company fleet"}
+                </Typography.Text>
+                {externalProvider && (
+                  <>
+                    <Typography.Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                      Driver: {a.driver?.name ?? "Not confirmed"}
+                    </Typography.Text>
+                    <Typography.Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                      Vehicle: {a.vehicle?.plateNumber ?? "Not confirmed"}
+                      {a.vehicle?.capacity ? ` · ${a.vehicle.capacity} seats` : ""}
+                    </Typography.Text>
+                    <Tag
+                      color={a.driver?.id ? "green" : "orange"}
+                      style={{ margin: 0, width: "fit-content", fontSize: 10 }}
+                    >
+                      {a.driver?.id ? "Confirmed by provider" : "Provider not confirmed"}
+                    </Tag>
+                  </>
+                )}
+              </Flex>
+            )}
+            <Flex align="center" gap={4} wrap>
+              <Typography.Text style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+                <UserOutlined /> {a.guide?.name ?? "—"}
+              </Typography.Text>
+              {mode === "guide" && guideConfirmationTag(a) && (
+                <Tag
+                  color={guideConfirmationTag(a)?.color}
+                  style={{ margin: 0, fontSize: 10 }}
+                >
+                  {guideConfirmationTag(a)?.label}
+                </Tag>
+              )}
+            </Flex>
+            {!(mode === "driver" && externalProvider) && (
+              <Typography.Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
+                <TeamOutlined /> {a.driver?.name ?? "—"}
+              </Typography.Text>
             )}
           </Flex>
-          <Typography.Text type="secondary" style={{ fontSize: 11, whiteSpace: "nowrap" }}>
-            <TeamOutlined /> {a.driver?.name ?? "—"}
-          </Typography.Text>
-        </Flex>
-      ),
+        );
+      },
     },
     {
       title: "Assignment",

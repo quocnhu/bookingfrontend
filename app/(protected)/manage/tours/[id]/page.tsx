@@ -648,10 +648,16 @@ export default function TourItineraryEditorPage() {
               </Typography.Text>
               {canEdit && mode === "edit" ? (
                 <Flex align="center" gap={8}>
-                  <InputNumber
+                  <InputNumber<number>
                     value={Number(tour.adultPrice ?? 0)}
                     min={0}
                     style={{ fontWeight: 700, fontSize: 24, width: 160 }}
+                    formatter={(v) =>
+                      v === undefined || v === null || String(v).trim() === ""
+                        ? ""
+                        : Number(v).toLocaleString("en-US")
+                    }
+                    parser={(v) => Number((v ?? "").replace(/,/g, "") || 0)}
                     onChange={(v) => patchTour({ adultPrice: v })}
                   />
                   <Select
